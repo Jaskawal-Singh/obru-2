@@ -162,7 +162,7 @@ export async function understandCapture(input: {
   }
 
   const data = await gateway("/chat/completions", {
-    model: UNDERSTAND_MODEL,
+    model: resolveProvider().understandModel,
     messages: [
       { role: "system", content: SYSTEM },
       { role: "user", content },
@@ -223,7 +223,7 @@ export async function understandCapture(input: {
 
 export async function embed(text: string): Promise<number[]> {
   const data = await gateway("/embeddings", {
-    model: EMBED_MODEL,
+    model: resolveProvider().embedModel,
     input: text.slice(0, 8000),
   });
   const dataRecord =
@@ -260,7 +260,7 @@ export async function answerFromMemories(
     .join("\n\n");
 
   const data = await gateway("/chat/completions", {
-    model: ANSWER_MODEL,
+    model: resolveProvider().answerModel,
     messages: [
       {
         role: "system",
