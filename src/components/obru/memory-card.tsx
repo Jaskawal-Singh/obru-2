@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { friendlyDate, signedUrl, type Memory } from "@/lib/memory-client";
-import { ImageIcon, FileText } from "lucide-react";
+import { ImageIcon, FileText, Loader2, AlertCircle } from "lucide-react";
 
 export function CaptureThumb({ memory, className = "" }: { memory: Memory; className?: string }) {
   const [url, setUrl] = useState<string | null>(null);
