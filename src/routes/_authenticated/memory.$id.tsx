@@ -163,6 +163,40 @@ function MemoryDetail() {
       </header>
 
       <div className="rise mt-6">
+        {(memory.status === "processing" || memory.status === "failed") && (
+          <div
+            className={`surface mb-6 flex items-center gap-4 p-4 ${
+              memory.status === "failed" ? "border-destructive/30 bg-destructive/5" : ""
+            }`}
+          >
+            {memory.status === "processing" ? (
+              <>
+                <Loader2 className="size-5 animate-spin text-primary" />
+                <div>
+                  <p className="text-sm font-medium">Obru is still understanding this…</p>
+                  <p className="text-xs text-muted-foreground">Check back in a moment.</p>
+                </div>
+              </>
+            ) : (
+              <>
+                <RotateCcw className="size-5 text-destructive" />
+                <div className="flex-1">
+                  <p className="text-sm font-medium">Obru didn't understand this</p>
+                  <p className="text-xs text-muted-foreground">
+                    {memory.processing_error || "Something went wrong while reading this capture."}
+                  </p>
+                </div>
+                <button
+                  onClick={handleRetry}
+                  className="ember flex h-9 items-center justify-center rounded-full px-4 text-xs font-medium"
+                >
+                  Retry
+                </button>
+              </>
+            )}
+          </div>
+        )}
+
         {editing ? (
           <div className="space-y-3">
             <Input
