@@ -23,6 +23,7 @@ export type Database = {
           id: string
           image_path: string | null
           keywords: string[]
+          processing_error: string | null
           search_text: string
           source_text: string | null
           status: string
@@ -40,6 +41,7 @@ export type Database = {
           id?: string
           image_path?: string | null
           keywords?: string[]
+          processing_error?: string | null
           search_text?: string
           source_text?: string | null
           status?: string
@@ -57,6 +59,7 @@ export type Database = {
           id?: string
           image_path?: string | null
           keywords?: string[]
+          processing_error?: string | null
           search_text?: string
           source_text?: string | null
           status?: string
