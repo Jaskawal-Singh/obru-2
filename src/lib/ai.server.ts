@@ -53,6 +53,7 @@ const SYSTEM = `You extract useful information from things a person saved to rem
 The capture may be anything: a shop board, a poster, a receipt, a screenshot, a business card,
 a handwritten note, a plain note to self. Do NOT assume it is a contact.
 
+If OCR text is provided, treat it as a hint but still use the image directly when one is present.
 Return STRICT JSON only, shaped exactly:
 {
   "title": "short human title, max 6 words",
