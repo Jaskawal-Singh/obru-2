@@ -226,7 +226,10 @@ export async function searchMemories(
     if (error) throw error;
     results = (matches ?? []).map((r) => ({
       ...r,
-      structured: (r.structured ?? {}) as Record<string, string | number | boolean | null | string[] | number[]>,
+      structured: (r.structured ?? {}) as Record<
+        string,
+        string | number | boolean | null | string[] | number[]
+      >,
       similarity: r.similarity ?? 0,
     }));
   } catch (error) {
@@ -242,7 +245,10 @@ export async function searchMemories(
       .limit(8);
     results = (rows ?? []).map((r) => ({
       ...r,
-      structured: (r.structured ?? {}) as Record<string, string | number | boolean | null | string[] | number[]>,
+      structured: (r.structured ?? {}) as Record<
+        string,
+        string | number | boolean | null | string[] | number[]
+      >,
       similarity: 0.5,
     }));
   }

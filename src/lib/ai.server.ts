@@ -28,7 +28,8 @@ async function gateway(path: string, body: unknown): Promise<any> {
     headers: { "Content-Type": "application/json", "Lovable-API-Key": apiKey() },
     body: JSON.stringify(body),
   });
-  if (res.status === 429) throw new AiUnavailableError("Obru is busy right now. Try again in a moment.");
+  if (res.status === 429)
+    throw new AiUnavailableError("Obru is busy right now. Try again in a moment.");
   if (res.status === 402) throw new AiUnavailableError("Obru has run out of AI credits.");
   if (!res.ok) {
     const text = await res.text().catch(() => "");

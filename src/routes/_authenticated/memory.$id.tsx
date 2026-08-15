@@ -46,7 +46,11 @@ function MemoryDetail() {
   const save = useServerFn(updateMemory);
   const retry = useServerFn(retryMemory);
 
-  const { data: memory, isLoading, refetch } = useQuery({
+  const {
+    data: memory,
+    isLoading,
+    refetch,
+  } = useQuery({
     queryKey: ["memory", id],
     queryFn: () => getMemory(id),
   });
@@ -80,7 +84,10 @@ function MemoryDetail() {
       <main className="mx-auto w-full max-w-md px-5 pt-16 text-center">
         <h1 className="text-2xl">This memory isn't here</h1>
         <p className="mt-2 text-sm text-muted-foreground">It may have been deleted.</p>
-        <Link to="/home" className="ember mt-8 inline-flex h-12 items-center rounded-full px-8 text-sm">
+        <Link
+          to="/home"
+          className="ember mt-8 inline-flex h-12 items-center rounded-full px-8 text-sm"
+        >
           Back home
         </Link>
       </main>
@@ -91,7 +98,11 @@ function MemoryDetail() {
     (Array.isArray(value) ? value : [value]).map((v) => ({ kind, value: String(v) })),
   );
 
-  const shareText = [memory.title, memory.summary, ...details.map((d) => `${LABELS[d.kind] ?? d.kind}: ${d.value}`)]
+  const shareText = [
+    memory.title,
+    memory.summary,
+    ...details.map((d) => `${LABELS[d.kind] ?? d.kind}: ${d.value}`),
+  ]
     .filter(Boolean)
     .join("\n");
 
@@ -223,7 +234,9 @@ function MemoryDetail() {
           <>
             <h1 className="text-3xl leading-tight">{memory.title}</h1>
             {memory.summary && (
-              <p className="mt-3 text-base leading-relaxed text-muted-foreground">{memory.summary}</p>
+              <p className="mt-3 text-base leading-relaxed text-muted-foreground">
+                {memory.summary}
+              </p>
             )}
           </>
         )}
@@ -244,7 +257,10 @@ function MemoryDetail() {
         {details.length > 0 && (
           <section className="surface mt-7 divide-y divide-border p-0">
             {details.map((d, i) => (
-              <div key={`${d.kind}-${i}`} className="flex items-start justify-between gap-4 px-4 py-3.5">
+              <div
+                key={`${d.kind}-${i}`}
+                className="flex items-start justify-between gap-4 px-4 py-3.5"
+              >
                 <span className="text-xs uppercase tracking-[0.14em] text-muted-foreground">
                   {LABELS[d.kind] ?? d.kind}
                 </span>

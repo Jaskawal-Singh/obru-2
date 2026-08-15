@@ -108,8 +108,8 @@ function SearchPage() {
             <div className="surface rise mt-10 px-6 py-12 text-center">
               <h2 className="text-2xl">Nothing found yet</h2>
               <p className="mt-2 text-sm text-muted-foreground">
-                Try fewer words — like “plumber” or “restaurant” — or capture it now so Obru knows it
-                next time.
+                Try fewer words — like “plumber” or “restaurant” — or capture it now so Obru knows
+                it next time.
               </p>
               <Link
                 to="/capture"
