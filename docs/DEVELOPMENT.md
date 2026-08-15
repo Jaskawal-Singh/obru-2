@@ -42,6 +42,35 @@
 | `SUPABASE_SERVICE_ROLE_KEY` | Server functions | Service role key (server-only) |
 | `LOVABLE_API_KEY` | Server functions | Managed secret by Lovable AI Gateway. Not added to `.env`. |
 
+## Using your own AI key locally
+
+`LOVABLE_API_KEY` is a managed secret that only exists inside the Lovable
+environment — it cannot be copied out and used on your machine. For local
+development, point the app at your own provider instead. The AI layer
+(`src/lib/ai.server.ts`) resolves a provider in this order:
+
+1. `OPENAI_API_KEY` (+ optional `OPENAI_BASE_URL`) — OpenAI directly
+2. `AI_API_KEY` + `AI_BASE_URL` — any OpenAI-compatible provider
+   (OpenRouter, Groq, Together, a local Ollama at `http://localhost:11434/v1`, …)
+3. `LOVABLE_API_KEY` — Lovable AI Gateway (used automatically in the hosted app)
+
+Minimal local `.env` addition:
+
+```sh
+OPENAI_API_KEY=sk-...
+```
+
+Model ids differ between providers, so they are overridable:
+
+| Variable | Default (OpenAI) | Default (Lovable) |
+|----------|------------------|-------------------|
+| `AI_UNDERSTAND_MODEL` | `gpt-4o-mini` | `google/gemini-3.6-flash` |
+| `AI_ANSWER_MODEL` | `gpt-4o-mini` | `google/gemini-3.6-flash` |
+| `AI_EMBED_MODEL` | `text-embedding-3-small` | `openai/text-embedding-3-small` |
+
+Note: embeddings must stay 1536-dimensional to match the `memories.embedding`
+column. `text-embedding-3-small` satisfies this.
+
 **Never** put `SUPABASE_SERVICE_ROLE_KEY` or `LOVABLE_API_KEY` in `.env` values that are exposed to the browser. `VITE_*` variables are the only ones meant for the client. `LOVABLE_API_KEY` is handled as a managed secret and is read from `process.env['LOVABLE_API_KEY']` at runtime.
 
 ## Common commands
