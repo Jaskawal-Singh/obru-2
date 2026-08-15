@@ -136,6 +136,17 @@ function MemoryDetail() {
     }
   }
 
+  async function handleRetry() {
+    try {
+      await retry({ data: { id } });
+      await refetch();
+      await queryClient.invalidateQueries({ queryKey: ["memories"] });
+      toast.success("Obru understood this memory.");
+    } catch {
+      toast.error("Obru still couldn't understand this memory.");
+    }
+  }
+
   return (
     <main className="mx-auto w-full max-w-md px-5 pb-16 pt-8">
       <header className="flex items-center justify-between">
