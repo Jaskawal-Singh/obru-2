@@ -15,8 +15,8 @@ import { extractTextFromImage } from "./ocr.server";
 
 export type CreateMemoryInput = {
   captureType: "photo" | "text";
-  text?: string;
-  imagePath?: string;
+  text?: string | undefined;
+  imagePath?: string | undefined;
 };
 
 export type ProcessMemoryInput = {
