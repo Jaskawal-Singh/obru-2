@@ -10,11 +10,13 @@ export type Memory = {
   categories: string[];
   structured: Record<string, unknown>;
   source_text: string | null;
+  status: string;
+  processing_error: string | null;
   created_at: string;
 };
 
-const SELECT =
-  "id, title, summary, capture_type, image_path, keywords, categories, structured, source_text, created_at";
+export const SELECT =
+  "id, title, summary, capture_type, image_path, keywords, categories, structured, source_text, status, processing_error, created_at";
 
 export async function listMemories(limit = 20): Promise<Memory[]> {
   const { data, error } = await supabase
