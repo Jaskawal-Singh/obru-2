@@ -31,7 +31,7 @@ export type SearchResult = {
   image_path: string | null;
   keywords: string[];
   categories: string[];
-  structured: Record<string, unknown>;
+  structured: Record<string, string | number | boolean | null | string[] | number[]>;
   source_text: string | null;
   created_at: string;
   similarity: number;
