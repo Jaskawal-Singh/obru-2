@@ -2,11 +2,11 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { deleteMemory, updateMemory } from "@/lib/memories.functions";
+import { deleteMemory, updateMemory, retryMemory } from "@/lib/memories.functions";
 import { friendlyDate, getMemory, signedUrl } from "@/lib/memory-client";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
-import { ArrowLeft, Copy, Pencil, Share2, Trash2, Check } from "lucide-react";
+import { ArrowLeft, Copy, Pencil, Share2, Trash2, Check, RotateCcw, Loader2 } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/memory/$id")({
   head: () => ({
