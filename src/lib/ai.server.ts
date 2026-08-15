@@ -39,7 +39,7 @@ async function gateway(path: string, body: unknown): Promise<unknown> {
   return res.json();
 }
 
-export type Entity = { kind: string; label?: string; value: string };
+export type Entity = { kind: string; label: string | undefined; value: string };
 
 export type Understanding = {
   title: string;
@@ -68,11 +68,13 @@ If the capture is unreadable, still return valid JSON with an honest title and e
 
 function extractText(data: unknown): string {
   if (data && typeof data === "object") {
-    const choices = (data as Record<string, unknown>).choices;
+    const record = data as Record<string, unknown>;
+    const choices = record["choices"];
     if (Array.isArray(choices)) {
       const first = choices[0] as Record<string, unknown> | undefined;
-      const message = first?.message as Record<string, unknown> | undefined;
-      const content = message?.content;
+      const message = first?.["message"];
+      const content =
+        message && typeof message === "object" ? (message as Record<string, unknown>)["content"] : undefined;
       if (typeof content === "string") return content;
     }
   }
@@ -124,8 +126,8 @@ export async function understandCapture(input: {
     }
   }
 
-  const entities: Entity[] = Array.isArray(parsed.entities)
-    ? parsed.entities
+  const entities: Entity[] = Array.isArray(parsed["entities"])
+    ? parsed["entities"]
         .filter(isEntityLike)
         .filter((e) => typeof e.value === "string" && e.value.trim())
         .map((e) => ({
@@ -145,13 +147,13 @@ export async function understandCapture(input: {
   }
 
   return {
-    title: String(parsed.title ?? "").trim() || "Saved capture",
-    summary: String(parsed.summary ?? "").trim(),
-    keywords: (Array.isArray(parsed.keywords) ? parsed.keywords : [])
+    title: String(parsed["title"] ?? "").trim() || "Saved capture",
+    summary: String(parsed["summary"] ?? "").trim(),
+    keywords: (Array.isArray(parsed["keywords"]) ? parsed["keywords"] : [])
       .map((k: unknown) => String(k).toLowerCase().trim())
       .filter(Boolean)
       .slice(0, 20),
-    categories: (Array.isArray(parsed.categories) ? parsed.categories : [])
+    categories: (Array.isArray(parsed["categories"]) ? parsed["categories"] : [])
       .map((k: unknown) => String(k).toLowerCase().trim())
       .filter(Boolean)
       .slice(0, 4),
@@ -165,8 +167,10 @@ export async function embed(text: string): Promise<number[]> {
     model: EMBED_MODEL,
     input: text.slice(0, 8000),
   });
-  const vector = data && typeof data === "object" ? (data as Record<string, unknown>).data : undefined;
-  const embedding = Array.isArray(vector) ? (vector[0] as Record<string, unknown> | undefined)?.embedding : undefined;
+  const dataRecord = data && typeof data === "object" ? (data as Record<string, unknown>) : undefined;
+  const vector = dataRecord?.["data"];
+  const first = Array.isArray(vector) ? (vector[0] as Record<string, unknown> | undefined) : undefined;
+  const embedding = first?.["embedding"];
   if (!Array.isArray(embedding)) throw new AiUnavailableError("Search is unavailable right now.");
   return embedding as number[];
 }
@@ -217,8 +221,8 @@ If nothing in the memories answers it, set confident=false and answer with an em
     parsed = {};
   }
   return {
-    answer: String(parsed.answer ?? "").trim(),
-    confident: Boolean(parsed.confident),
-    memoryIds: Array.isArray(parsed.memory_ids) ? parsed.memory_ids.map(String) : [],
+    answer: String(parsed["answer"] ?? "").trim(),
+    confident: Boolean(parsed["confident"]),
+    memoryIds: Array.isArray(parsed["memory_ids"]) ? parsed["memory_ids"].map(String) : [],
   };
 }
