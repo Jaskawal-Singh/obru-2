@@ -74,7 +74,9 @@ function extractText(data: unknown): string {
       const first = choices[0] as Record<string, unknown> | undefined;
       const message = first?.["message"];
       const content =
-        message && typeof message === "object" ? (message as Record<string, unknown>)["content"] : undefined;
+        message && typeof message === "object"
+          ? (message as Record<string, unknown>)["content"]
+          : undefined;
       if (typeof content === "string") return content;
     }
   }
@@ -82,7 +84,9 @@ function extractText(data: unknown): string {
 }
 
 function isEntityLike(value: unknown): value is { kind: unknown; label: unknown; value: unknown } {
-  return value !== null && typeof value === "object" && "value" in (value as Record<string, unknown>);
+  return (
+    value !== null && typeof value === "object" && "value" in (value as Record<string, unknown>)
+  );
 }
 
 export async function understandCapture(input: {
@@ -167,9 +171,12 @@ export async function embed(text: string): Promise<number[]> {
     model: EMBED_MODEL,
     input: text.slice(0, 8000),
   });
-  const dataRecord = data && typeof data === "object" ? (data as Record<string, unknown>) : undefined;
+  const dataRecord =
+    data && typeof data === "object" ? (data as Record<string, unknown>) : undefined;
   const vector = dataRecord?.["data"];
-  const first = Array.isArray(vector) ? (vector[0] as Record<string, unknown> | undefined) : undefined;
+  const first = Array.isArray(vector)
+    ? (vector[0] as Record<string, unknown> | undefined)
+    : undefined;
   const embedding = first?.["embedding"];
   if (!Array.isArray(embedding)) throw new AiUnavailableError("Search is unavailable right now.");
   return embedding as number[];
