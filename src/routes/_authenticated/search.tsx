@@ -24,7 +24,7 @@ export const Route = createFileRoute("/_authenticated/search")({
 function SearchPage() {
   const { q } = Route.useSearch();
   const navigate = useNavigate();
-  const ask = useServerFn(searchMemories);
+  const ask = useServerFn(searchMemoriesFn);
   const [draft, setDraft] = useState(q);
 
   useEffect(() => setDraft(q), [q]);
