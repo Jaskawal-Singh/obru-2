@@ -40,9 +40,9 @@
 | `SUPABASE_URL` | Server functions | Same as `VITE_SUPABASE_URL` |
 | `SUPABASE_PUBLISHABLE_KEY` | Server functions | Same as `VITE_SUPABASE_PUBLISHABLE_KEY` |
 | `SUPABASE_SERVICE_ROLE_KEY` | Server functions | Service role key (server-only) |
-| `LOVABLE_API_KEY` | Server functions | Provisioned automatically by Lovable AI Gateway |
+| `LOVABLE_API_KEY` | Server functions | Managed secret by Lovable AI Gateway. Not added to `.env`. |
 
-**Never** put `SUPABASE_SERVICE_ROLE_KEY` or `LOVABLE_API_KEY` in `.env` values that are exposed to the browser. `VITE_*` variables are the only ones meant for the client.
+**Never** put `SUPABASE_SERVICE_ROLE_KEY` or `LOVABLE_API_KEY` in `.env` values that are exposed to the browser. `VITE_*` variables are the only ones meant for the client. `LOVABLE_API_KEY` is handled as a managed secret and is read from `process.env['LOVABLE_API_KEY']` at runtime.
 
 ## Common commands
 
