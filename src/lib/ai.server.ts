@@ -22,7 +22,7 @@ function apiKey(): string {
   return key;
 }
 
-async function gateway(path: string, body: unknown): Promise<any> {
+async function gateway(path: string, body: unknown): Promise<unknown> {
   const res = await fetch(`${GATEWAY}${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "Lovable-API-Key": apiKey() },
@@ -66,6 +66,23 @@ Return STRICT JSON only, shaped exactly:
 Only include information actually present. Never invent phone numbers, names, prices or dates.
 If the capture is unreadable, still return valid JSON with an honest title and empty entities.`;
 
+function extractText(data: unknown): string {
+  if (data && typeof data === "object") {
+    const choices = (data as Record<string, unknown>).choices;
+    if (Array.isArray(choices)) {
+      const first = choices[0] as Record<string, unknown> | undefined;
+      const message = first?.message as Record<string, unknown> | undefined;
+      const content = message?.content;
+      if (typeof content === "string") return content;
+    }
+  }
+  return "{}";
+}
+
+function isEntityLike(value: unknown): value is { kind: unknown; label: unknown; value: unknown } {
+  return value !== null && typeof value === "object" && "value" in (value as Record<string, unknown>);
+}
+
 export async function understandCapture(input: {
   text?: string | undefined;
   imageUrl?: string | undefined;
@@ -92,19 +109,26 @@ export async function understandCapture(input: {
     response_format: { type: "json_object" },
   });
 
-  const raw = data?.choices?.[0]?.message?.content ?? "{}";
-  let parsed: any;
+  const raw = extractText(data);
+  let parsed: Record<string, unknown> = {};
   try {
-    parsed = JSON.parse(typeof raw === "string" ? raw : JSON.stringify(raw));
+    parsed = JSON.parse(raw);
   } catch {
-    const match = typeof raw === "string" ? raw.match(/\{[\s\S]*\}/) : null;
-    parsed = match ? JSON.parse(match[0]) : {};
+    const match = raw.match(/\{[\s\S]*\}/);
+    if (match) {
+      try {
+        parsed = JSON.parse(match[0]);
+      } catch {
+        parsed = {};
+      }
+    }
   }
 
   const entities: Entity[] = Array.isArray(parsed.entities)
     ? parsed.entities
-        .filter((e: any) => e && typeof e.value === "string" && e.value.trim())
-        .map((e: any) => ({
+        .filter(isEntityLike)
+        .filter((e) => typeof e.value === "string" && e.value.trim())
+        .map((e) => ({
           kind: String(e.kind ?? "other").toLowerCase(),
           label: typeof e.label === "string" ? e.label : undefined,
           value: String(e.value).trim(),
@@ -141,9 +165,10 @@ export async function embed(text: string): Promise<number[]> {
     model: EMBED_MODEL,
     input: text.slice(0, 8000),
   });
-  const vector = data?.data?.[0]?.embedding;
-  if (!Array.isArray(vector)) throw new AiUnavailableError("Search is unavailable right now.");
-  return vector as number[];
+  const vector = data && typeof data === "object" ? (data as Record<string, unknown>).data : undefined;
+  const embedding = Array.isArray(vector) ? (vector[0] as Record<string, unknown> | undefined)?.embedding : undefined;
+  if (!Array.isArray(embedding)) throw new AiUnavailableError("Search is unavailable right now.");
+  return embedding as number[];
 }
 
 export type MemoryContext = {
@@ -184,8 +209,8 @@ If nothing in the memories answers it, set confident=false and answer with an em
     response_format: { type: "json_object" },
   });
 
-  const raw = data?.choices?.[0]?.message?.content ?? "{}";
-  let parsed: any = {};
+  const raw = extractText(data);
+  let parsed: Record<string, unknown> = {};
   try {
     parsed = JSON.parse(raw);
   } catch {
