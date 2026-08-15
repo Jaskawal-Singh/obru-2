@@ -2,7 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { searchMemories } from "@/lib/memories.functions";
+import { searchMemoriesFn } from "@/lib/memories.functions";
 import { MemoryCard } from "@/components/obru/memory-card";
 import type { Memory } from "@/lib/memory-client";
 import { ArrowLeft, Search as SearchIcon, Sparkles } from "lucide-react";
@@ -24,7 +24,7 @@ export const Route = createFileRoute("/_authenticated/search")({
 function SearchPage() {
   const { q } = Route.useSearch();
   const navigate = useNavigate();
-  const ask = useServerFn(searchMemories);
+  const ask = useServerFn(searchMemoriesFn);
   const [draft, setDraft] = useState(q);
 
   useEffect(() => setDraft(q), [q]);
@@ -108,8 +108,8 @@ function SearchPage() {
             <div className="surface rise mt-10 px-6 py-12 text-center">
               <h2 className="text-2xl">Nothing found yet</h2>
               <p className="mt-2 text-sm text-muted-foreground">
-                Try fewer words — like “plumber” or “restaurant” — or capture it now so Obru knows it
-                next time.
+                Try fewer words — like “plumber” or “restaurant” — or capture it now so Obru knows
+                it next time.
               </p>
               <Link
                 to="/capture"

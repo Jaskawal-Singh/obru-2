@@ -22,13 +22,14 @@ function apiKey(): string {
   return key;
 }
 
-async function gateway(path: string, body: unknown): Promise<any> {
+async function gateway(path: string, body: unknown): Promise<unknown> {
   const res = await fetch(`${GATEWAY}${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "Lovable-API-Key": apiKey() },
     body: JSON.stringify(body),
   });
-  if (res.status === 429) throw new AiUnavailableError("Obru is busy right now. Try again in a moment.");
+  if (res.status === 429)
+    throw new AiUnavailableError("Obru is busy right now. Try again in a moment.");
   if (res.status === 402) throw new AiUnavailableError("Obru has run out of AI credits.");
   if (!res.ok) {
     const text = await res.text().catch(() => "");
@@ -38,7 +39,7 @@ async function gateway(path: string, body: unknown): Promise<any> {
   return res.json();
 }
 
-export type Entity = { kind: string; label?: string; value: string };
+export type Entity = { kind: string; label: string | undefined; value: string };
 
 export type Understanding = {
   title: string;
@@ -53,6 +54,7 @@ const SYSTEM = `You extract useful information from things a person saved to rem
 The capture may be anything: a shop board, a poster, a receipt, a screenshot, a business card,
 a handwritten note, a plain note to self. Do NOT assume it is a contact.
 
+If OCR text is provided, treat it as a hint but still use the image directly when one is present.
 Return STRICT JSON only, shaped exactly:
 {
   "title": "short human title, max 6 words",
@@ -64,17 +66,42 @@ Return STRICT JSON only, shaped exactly:
 Only include information actually present. Never invent phone numbers, names, prices or dates.
 If the capture is unreadable, still return valid JSON with an honest title and empty entities.`;
 
+function extractText(data: unknown): string {
+  if (data && typeof data === "object") {
+    const record = data as Record<string, unknown>;
+    const choices = record["choices"];
+    if (Array.isArray(choices)) {
+      const first = choices[0] as Record<string, unknown> | undefined;
+      const message = first?.["message"];
+      const content =
+        message && typeof message === "object"
+          ? (message as Record<string, unknown>)["content"]
+          : undefined;
+      if (typeof content === "string") return content;
+    }
+  }
+  return "{}";
+}
+
+function isEntityLike(value: unknown): value is { kind: unknown; label: unknown; value: unknown } {
+  return (
+    value !== null && typeof value === "object" && "value" in (value as Record<string, unknown>)
+  );
+}
+
 export async function understandCapture(input: {
   text?: string | undefined;
   imageUrl?: string | undefined;
+  ocrText?: string | undefined;
 }): Promise<Understanding> {
   const content: unknown[] = [];
-  content.push({
-    type: "text",
-    text: input.text
-      ? `Extract from this saved note:\n\n${input.text}`
-      : "Extract everything useful from this saved image.",
-  });
+  const prefix = [] as string[];
+  if (input.text) prefix.push(`Extract from this saved note:\n\n${input.text}`);
+  else prefix.push("Extract everything useful from this saved image.");
+  if (input.ocrText?.trim()) {
+    prefix.push(`OCR text found in the image (use as a hint):\n${input.ocrText.trim()}`);
+  }
+  content.push({ type: "text", text: prefix.join("\n\n") });
   if (input.imageUrl) {
     content.push({ type: "image_url", image_url: { url: input.imageUrl } });
   }
@@ -88,19 +115,26 @@ export async function understandCapture(input: {
     response_format: { type: "json_object" },
   });
 
-  const raw = data?.choices?.[0]?.message?.content ?? "{}";
-  let parsed: any;
+  const raw = extractText(data);
+  let parsed: Record<string, unknown> = {};
   try {
-    parsed = JSON.parse(typeof raw === "string" ? raw : JSON.stringify(raw));
+    parsed = JSON.parse(raw);
   } catch {
-    const match = typeof raw === "string" ? raw.match(/\{[\s\S]*\}/) : null;
-    parsed = match ? JSON.parse(match[0]) : {};
+    const match = raw.match(/\{[\s\S]*\}/);
+    if (match) {
+      try {
+        parsed = JSON.parse(match[0]);
+      } catch {
+        parsed = {};
+      }
+    }
   }
 
-  const entities: Entity[] = Array.isArray(parsed.entities)
-    ? parsed.entities
-        .filter((e: any) => e && typeof e.value === "string" && e.value.trim())
-        .map((e: any) => ({
+  const entities: Entity[] = Array.isArray(parsed["entities"])
+    ? parsed["entities"]
+        .filter(isEntityLike)
+        .filter((e) => typeof e.value === "string" && e.value.trim())
+        .map((e) => ({
           kind: String(e.kind ?? "other").toLowerCase(),
           label: typeof e.label === "string" ? e.label : undefined,
           value: String(e.value).trim(),
@@ -117,13 +151,13 @@ export async function understandCapture(input: {
   }
 
   return {
-    title: String(parsed.title ?? "").trim() || "Saved capture",
-    summary: String(parsed.summary ?? "").trim(),
-    keywords: (Array.isArray(parsed.keywords) ? parsed.keywords : [])
+    title: String(parsed["title"] ?? "").trim() || "Saved capture",
+    summary: String(parsed["summary"] ?? "").trim(),
+    keywords: (Array.isArray(parsed["keywords"]) ? parsed["keywords"] : [])
       .map((k: unknown) => String(k).toLowerCase().trim())
       .filter(Boolean)
       .slice(0, 20),
-    categories: (Array.isArray(parsed.categories) ? parsed.categories : [])
+    categories: (Array.isArray(parsed["categories"]) ? parsed["categories"] : [])
       .map((k: unknown) => String(k).toLowerCase().trim())
       .filter(Boolean)
       .slice(0, 4),
@@ -137,9 +171,15 @@ export async function embed(text: string): Promise<number[]> {
     model: EMBED_MODEL,
     input: text.slice(0, 8000),
   });
-  const vector = data?.data?.[0]?.embedding;
-  if (!Array.isArray(vector)) throw new AiUnavailableError("Search is unavailable right now.");
-  return vector as number[];
+  const dataRecord =
+    data && typeof data === "object" ? (data as Record<string, unknown>) : undefined;
+  const vector = dataRecord?.["data"];
+  const first = Array.isArray(vector)
+    ? (vector[0] as Record<string, unknown> | undefined)
+    : undefined;
+  const embedding = first?.["embedding"];
+  if (!Array.isArray(embedding)) throw new AiUnavailableError("Search is unavailable right now.");
+  return embedding as number[];
 }
 
 export type MemoryContext = {
@@ -180,16 +220,16 @@ If nothing in the memories answers it, set confident=false and answer with an em
     response_format: { type: "json_object" },
   });
 
-  const raw = data?.choices?.[0]?.message?.content ?? "{}";
-  let parsed: any = {};
+  const raw = extractText(data);
+  let parsed: Record<string, unknown> = {};
   try {
     parsed = JSON.parse(raw);
   } catch {
     parsed = {};
   }
   return {
-    answer: String(parsed.answer ?? "").trim(),
-    confident: Boolean(parsed.confident),
-    memoryIds: Array.isArray(parsed.memory_ids) ? parsed.memory_ids.map(String) : [],
+    answer: String(parsed["answer"] ?? "").trim(),
+    confident: Boolean(parsed["confident"]),
+    memoryIds: Array.isArray(parsed["memory_ids"]) ? parsed["memory_ids"].map(String) : [],
   };
 }

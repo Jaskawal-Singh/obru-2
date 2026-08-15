@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { friendlyDate, signedUrl, type Memory } from "@/lib/memory-client";
-import { ImageIcon, FileText } from "lucide-react";
+import { ImageIcon, FileText, Loader2, AlertCircle } from "lucide-react";
 
 export function CaptureThumb({ memory, className = "" }: { memory: Memory; className?: string }) {
   const [url, setUrl] = useState<string | null>(null);
@@ -41,10 +41,23 @@ export function CaptureThumb({ memory, className = "" }: { memory: Memory; class
 
 export function MemoryCard({ memory }: { memory: Memory }) {
   const detail = Object.entries(memory.structured ?? {})
-    .filter(([kind]) => ["phone", "email", "url", "address", "location", "date", "price"].includes(kind))
+    .filter(([kind]) =>
+      ["phone", "email", "url", "address", "location", "date", "price"].includes(kind),
+    )
     .slice(0, 2)
     .map(([, value]) => (Array.isArray(value) ? value[0] : value))
     .filter(Boolean) as string[];
+
+  const statusBadge =
+    memory.status === "processing" ? (
+      <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+        <Loader2 className="size-3 animate-spin" /> Understanding…
+      </span>
+    ) : memory.status === "failed" ? (
+      <span className="inline-flex items-center gap-1 text-xs text-destructive">
+        <AlertCircle className="size-3" /> Couldn't read
+      </span>
+    ) : null;
 
   return (
     <Link
@@ -60,6 +73,7 @@ export function MemoryCard({ memory }: { memory: Memory }) {
             {friendlyDate(memory.created_at)}
           </span>
         </div>
+        {statusBadge && <div className="mt-1">{statusBadge}</div>}
         <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{memory.summary}</p>
         {detail.length > 0 && (
           <p className="mt-2 truncate text-sm font-medium text-primary">{detail.join(" · ")}</p>

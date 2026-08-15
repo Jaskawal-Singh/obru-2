@@ -2,11 +2,11 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { deleteMemory, updateMemory } from "@/lib/memories.functions";
+import { deleteMemory, updateMemory, retryMemory } from "@/lib/memories.functions";
 import { friendlyDate, getMemory, signedUrl } from "@/lib/memory-client";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
-import { ArrowLeft, Copy, Pencil, Share2, Trash2, Check } from "lucide-react";
+import { ArrowLeft, Copy, Pencil, Share2, Trash2, Check, RotateCcw, Loader2 } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/memory/$id")({
   head: () => ({
@@ -44,8 +44,13 @@ function MemoryDetail() {
   const queryClient = useQueryClient();
   const remove = useServerFn(deleteMemory);
   const save = useServerFn(updateMemory);
+  const retry = useServerFn(retryMemory);
 
-  const { data: memory, isLoading } = useQuery({
+  const {
+    data: memory,
+    isLoading,
+    refetch,
+  } = useQuery({
     queryKey: ["memory", id],
     queryFn: () => getMemory(id),
   });
@@ -79,7 +84,10 @@ function MemoryDetail() {
       <main className="mx-auto w-full max-w-md px-5 pt-16 text-center">
         <h1 className="text-2xl">This memory isn't here</h1>
         <p className="mt-2 text-sm text-muted-foreground">It may have been deleted.</p>
-        <Link to="/home" className="ember mt-8 inline-flex h-12 items-center rounded-full px-8 text-sm">
+        <Link
+          to="/home"
+          className="ember mt-8 inline-flex h-12 items-center rounded-full px-8 text-sm"
+        >
           Back home
         </Link>
       </main>
@@ -90,7 +98,11 @@ function MemoryDetail() {
     (Array.isArray(value) ? value : [value]).map((v) => ({ kind, value: String(v) })),
   );
 
-  const shareText = [memory.title, memory.summary, ...details.map((d) => `${LABELS[d.kind] ?? d.kind}: ${d.value}`)]
+  const shareText = [
+    memory.title,
+    memory.summary,
+    ...details.map((d) => `${LABELS[d.kind] ?? d.kind}: ${d.value}`),
+  ]
     .filter(Boolean)
     .join("\n");
 
@@ -135,6 +147,17 @@ function MemoryDetail() {
     }
   }
 
+  async function handleRetry() {
+    try {
+      await retry({ data: { id } });
+      await refetch();
+      await queryClient.invalidateQueries({ queryKey: ["memories"] });
+      toast.success("Obru understood this memory.");
+    } catch {
+      toast.error("Obru still couldn't understand this memory.");
+    }
+  }
+
   return (
     <main className="mx-auto w-full max-w-md px-5 pb-16 pt-8">
       <header className="flex items-center justify-between">
@@ -151,6 +174,40 @@ function MemoryDetail() {
       </header>
 
       <div className="rise mt-6">
+        {(memory.status === "processing" || memory.status === "failed") && (
+          <div
+            className={`surface mb-6 flex items-center gap-4 p-4 ${
+              memory.status === "failed" ? "border-destructive/30 bg-destructive/5" : ""
+            }`}
+          >
+            {memory.status === "processing" ? (
+              <>
+                <Loader2 className="size-5 animate-spin text-primary" />
+                <div>
+                  <p className="text-sm font-medium">Obru is still understanding this…</p>
+                  <p className="text-xs text-muted-foreground">Check back in a moment.</p>
+                </div>
+              </>
+            ) : (
+              <>
+                <RotateCcw className="size-5 text-destructive" />
+                <div className="flex-1">
+                  <p className="text-sm font-medium">Obru didn't understand this</p>
+                  <p className="text-xs text-muted-foreground">
+                    {memory.processing_error || "Something went wrong while reading this capture."}
+                  </p>
+                </div>
+                <button
+                  onClick={handleRetry}
+                  className="ember flex h-9 items-center justify-center rounded-full px-4 text-xs font-medium"
+                >
+                  Retry
+                </button>
+              </>
+            )}
+          </div>
+        )}
+
         {editing ? (
           <div className="space-y-3">
             <Input
@@ -177,7 +234,9 @@ function MemoryDetail() {
           <>
             <h1 className="text-3xl leading-tight">{memory.title}</h1>
             {memory.summary && (
-              <p className="mt-3 text-base leading-relaxed text-muted-foreground">{memory.summary}</p>
+              <p className="mt-3 text-base leading-relaxed text-muted-foreground">
+                {memory.summary}
+              </p>
             )}
           </>
         )}
@@ -198,7 +257,10 @@ function MemoryDetail() {
         {details.length > 0 && (
           <section className="surface mt-7 divide-y divide-border p-0">
             {details.map((d, i) => (
-              <div key={`${d.kind}-${i}`} className="flex items-start justify-between gap-4 px-4 py-3.5">
+              <div
+                key={`${d.kind}-${i}`}
+                className="flex items-start justify-between gap-4 px-4 py-3.5"
+              >
                 <span className="text-xs uppercase tracking-[0.14em] text-muted-foreground">
                   {LABELS[d.kind] ?? d.kind}
                 </span>
