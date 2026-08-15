@@ -1,0 +1,195 @@
+/**
+ * Obru AI layer.
+ *
+ * Two responsibilities, both isolated from UI code:
+ *   1. understand(capture) -> structured memory
+ *   2. answer(query, memories) -> direct answer + confidence
+ *
+ * The provider is a single gateway call, so it can be swapped without
+ * touching any other part of the app.
+ */
+
+const GATEWAY = "https://ai.gateway.lovable.dev/v1";
+const UNDERSTAND_MODEL = "google/gemini-3.6-flash";
+const ANSWER_MODEL = "google/gemini-3.6-flash";
+const EMBED_MODEL = "openai/text-embedding-3-small";
+
+export class AiUnavailableError extends Error {}
+
+function apiKey(): string {
+  const key = process.env["LOVABLE_API_KEY"];
+  if (!key) throw new AiUnavailableError("AI is not configured for this app yet.");
+  return key;
+}
+
+async function gateway(path: string, body: unknown): Promise<any> {
+  const res = await fetch(`${GATEWAY}${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Lovable-API-Key": apiKey() },
+    body: JSON.stringify(body),
+  });
+  if (res.status === 429) throw new AiUnavailableError("Obru is busy right now. Try again in a moment.");
+  if (res.status === 402) throw new AiUnavailableError("Obru has run out of AI credits.");
+  if (!res.ok) {
+    const text = await res.text().catch(() => "");
+    console.error("[obru-ai]", res.status, text);
+    throw new AiUnavailableError("Obru couldn't understand that right now.");
+  }
+  return res.json();
+}
+
+export type Entity = { kind: string; label?: string; value: string };
+
+export type Understanding = {
+  title: string;
+  summary: string;
+  keywords: string[];
+  categories: string[];
+  entities: Entity[];
+  structured: Record<string, unknown>;
+};
+
+const SYSTEM = `You extract useful information from things a person saved to remember later.
+The capture may be anything: a shop board, a poster, a receipt, a screenshot, a business card,
+a handwritten note, a plain note to self. Do NOT assume it is a contact.
+
+Return STRICT JSON only, shaped exactly:
+{
+  "title": "short human title, max 6 words",
+  "summary": "1-2 calm sentences describing what this is and why it is useful",
+  "keywords": ["lowercase search words, 5-15 items, include synonyms a person might later search"],
+  "categories": ["1-3 broad categories e.g. contact, service, food, travel, health, finance, event, note"],
+  "entities": [{"kind":"phone|email|url|person|business|address|location|date|time|price|product|instruction|note|other","label":"optional short label","value":"the exact value"}]
+}
+Only include information actually present. Never invent phone numbers, names, prices or dates.
+If the capture is unreadable, still return valid JSON with an honest title and empty entities.`;
+
+export async function understandCapture(input: {
+  text?: string | undefined;
+  imageUrl?: string | undefined;
+}): Promise<Understanding> {
+  const content: unknown[] = [];
+  content.push({
+    type: "text",
+    text: input.text
+      ? `Extract from this saved note:\n\n${input.text}`
+      : "Extract everything useful from this saved image.",
+  });
+  if (input.imageUrl) {
+    content.push({ type: "image_url", image_url: { url: input.imageUrl } });
+  }
+
+  const data = await gateway("/chat/completions", {
+    model: UNDERSTAND_MODEL,
+    messages: [
+      { role: "system", content: SYSTEM },
+      { role: "user", content },
+    ],
+    response_format: { type: "json_object" },
+  });
+
+  const raw = data?.choices?.[0]?.message?.content ?? "{}";
+  let parsed: any;
+  try {
+    parsed = JSON.parse(typeof raw === "string" ? raw : JSON.stringify(raw));
+  } catch {
+    const match = typeof raw === "string" ? raw.match(/\{[\s\S]*\}/) : null;
+    parsed = match ? JSON.parse(match[0]) : {};
+  }
+
+  const entities: Entity[] = Array.isArray(parsed.entities)
+    ? parsed.entities
+        .filter((e: any) => e && typeof e.value === "string" && e.value.trim())
+        .map((e: any) => ({
+          kind: String(e.kind ?? "other").toLowerCase(),
+          label: typeof e.label === "string" ? e.label : undefined,
+          value: String(e.value).trim(),
+        }))
+    : [];
+
+  const structured: Record<string, unknown> = {};
+  for (const e of entities) {
+    const key = e.kind;
+    const existing = structured[key];
+    if (Array.isArray(existing)) existing.push(e.value);
+    else if (existing) structured[key] = [existing, e.value];
+    else structured[key] = e.value;
+  }
+
+  return {
+    title: String(parsed.title ?? "").trim() || "Saved capture",
+    summary: String(parsed.summary ?? "").trim(),
+    keywords: (Array.isArray(parsed.keywords) ? parsed.keywords : [])
+      .map((k: unknown) => String(k).toLowerCase().trim())
+      .filter(Boolean)
+      .slice(0, 20),
+    categories: (Array.isArray(parsed.categories) ? parsed.categories : [])
+      .map((k: unknown) => String(k).toLowerCase().trim())
+      .filter(Boolean)
+      .slice(0, 4),
+    entities,
+    structured,
+  };
+}
+
+export async function embed(text: string): Promise<number[]> {
+  const data = await gateway("/embeddings", {
+    model: EMBED_MODEL,
+    input: text.slice(0, 8000),
+  });
+  const vector = data?.data?.[0]?.embedding;
+  if (!Array.isArray(vector)) throw new AiUnavailableError("Search is unavailable right now.");
+  return vector as number[];
+}
+
+export type MemoryContext = {
+  id: string;
+  title: string;
+  summary: string;
+  created_at: string;
+  structured: unknown;
+  source_text?: string | null;
+};
+
+export async function answerFromMemories(
+  question: string,
+  memories: MemoryContext[],
+): Promise<{ answer: string; confident: boolean; memoryIds: string[] }> {
+  if (memories.length === 0) return { answer: "", confident: false, memoryIds: [] };
+
+  const context = memories
+    .map(
+      (m, i) =>
+        `[${i + 1}] id=${m.id} saved=${m.created_at}\ntitle: ${m.title}\nsummary: ${m.summary}\ndetails: ${JSON.stringify(m.structured)}\n${m.source_text ? `note: ${m.source_text.slice(0, 600)}` : ""}`,
+    )
+    .join("\n\n");
+
+  const data = await gateway("/chat/completions", {
+    model: ANSWER_MODEL,
+    messages: [
+      {
+        role: "system",
+        content: `You are the person's own memory. Answer their question using ONLY the saved memories provided.
+Never invent details. Reply in strict JSON:
+{"answer":"one or two warm, direct sentences","confident":true|false,"memory_ids":["ids you used"]}
+If several memories could match, set confident=false, say you found more than one possible match, and list their ids.
+If nothing in the memories answers it, set confident=false and answer with an empty string.`,
+      },
+      { role: "user", content: `Question: ${question}\n\nSaved memories:\n${context}` },
+    ],
+    response_format: { type: "json_object" },
+  });
+
+  const raw = data?.choices?.[0]?.message?.content ?? "{}";
+  let parsed: any = {};
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    parsed = {};
+  }
+  return {
+    answer: String(parsed.answer ?? "").trim(),
+    confident: Boolean(parsed.confident),
+    memoryIds: Array.isArray(parsed.memory_ids) ? parsed.memory_ids.map(String) : [],
+  };
+}
