@@ -8,13 +8,14 @@
 ## Getting started
 
 1. Clone the repository.
-2. Copy the environment template:
+2. Copy the environment template for non-secret values:
 
    ```sh
    cp .env.example .env
    ```
 
-3. Fill in the values from your Lovable Cloud project settings.
+3. Fill in the Supabase values from your Lovable Cloud project settings.
+   The `LOVABLE_API_KEY` is **not** added here — it is a managed secret.
 4. Install dependencies:
 
    ```sh
