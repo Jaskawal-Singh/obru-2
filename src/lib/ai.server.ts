@@ -68,14 +68,16 @@ If the capture is unreadable, still return valid JSON with an honest title and e
 export async function understandCapture(input: {
   text?: string | undefined;
   imageUrl?: string | undefined;
+  ocrText?: string | undefined;
 }): Promise<Understanding> {
   const content: unknown[] = [];
-  content.push({
-    type: "text",
-    text: input.text
-      ? `Extract from this saved note:\n\n${input.text}`
-      : "Extract everything useful from this saved image.",
-  });
+  const prefix = [] as string[];
+  if (input.text) prefix.push(`Extract from this saved note:\n\n${input.text}`);
+  else prefix.push("Extract everything useful from this saved image.");
+  if (input.ocrText?.trim()) {
+    prefix.push(`OCR text found in the image (use as a hint):\n${input.ocrText.trim()}`);
+  }
+  content.push({ type: "text", text: prefix.join("\n\n") });
   if (input.imageUrl) {
     content.push({ type: "image_url", image_url: { url: input.imageUrl } });
   }
