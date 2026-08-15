@@ -44,8 +44,9 @@ function MemoryDetail() {
   const queryClient = useQueryClient();
   const remove = useServerFn(deleteMemory);
   const save = useServerFn(updateMemory);
+  const retry = useServerFn(retryMemory);
 
-  const { data: memory, isLoading } = useQuery({
+  const { data: memory, isLoading, refetch } = useQuery({
     queryKey: ["memory", id],
     queryFn: () => getMemory(id),
   });
