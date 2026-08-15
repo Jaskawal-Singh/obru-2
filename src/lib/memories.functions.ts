@@ -11,28 +11,28 @@ const createSchema = z.object({
 
 export const createMemory = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: unknown) => createSchema.parse(input))
+  .validator((input: unknown) => createSchema.parse(input))
   .handler(async ({ data, context }) => {
     return createMemoryRecord(context.supabase, context.userId, data);
   });
 
 export const processMemory = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: unknown) => z.object({ id: z.string().uuid() }).parse(input))
+  .validator((input: unknown) => z.object({ id: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
     return understandAndSaveMemory(context.supabase, context.userId, data.id);
   });
 
 export const searchMemoriesFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: unknown) => z.object({ query: z.string().min(1).max(500) }).parse(input))
+  .validator((input: unknown) => z.object({ query: z.string().min(1).max(500) }).parse(input))
   .handler(async ({ data, context }) => {
     return searchMemories(context.supabase, context.userId, data.query.trim());
   });
 
 export const deleteMemory = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: unknown) => z.object({ id: z.string().uuid() }).parse(input))
+  .validator((input: unknown) => z.object({ id: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
     const { data: memory } = await context.supabase
       .from("memories")
@@ -56,7 +56,7 @@ export const deleteMemory = createServerFn({ method: "POST" })
 
 export const updateMemory = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: unknown) =>
+  .validator((input: unknown) =>
     z
       .object({
         id: z.string().uuid(),
@@ -77,7 +77,7 @@ export const updateMemory = createServerFn({ method: "POST" })
 
 export const retryMemory = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: unknown) => z.object({ id: z.string().uuid() }).parse(input))
+  .validator((input: unknown) => z.object({ id: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
     const { error } = await context.supabase
       .from("memories")
