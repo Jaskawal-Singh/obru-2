@@ -46,6 +46,17 @@ export function MemoryCard({ memory }: { memory: Memory }) {
     .map(([, value]) => (Array.isArray(value) ? value[0] : value))
     .filter(Boolean) as string[];
 
+  const statusBadge =
+    memory.status === "processing" ? (
+      <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+        <Loader2 className="size-3 animate-spin" /> Understanding…
+      </span>
+    ) : memory.status === "failed" ? (
+      <span className="inline-flex items-center gap-1 text-xs text-destructive">
+        <AlertCircle className="size-3" /> Couldn't read
+      </span>
+    ) : null;
+
   return (
     <Link
       to="/memory/$id"
@@ -60,6 +71,7 @@ export function MemoryCard({ memory }: { memory: Memory }) {
             {friendlyDate(memory.created_at)}
           </span>
         </div>
+        {statusBadge && <div className="mt-1">{statusBadge}</div>}
         <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{memory.summary}</p>
         {detail.length > 0 && (
           <p className="mt-2 truncate text-sm font-medium text-primary">{detail.join(" · ")}</p>
