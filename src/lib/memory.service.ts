@@ -224,7 +224,7 @@ export async function searchMemories(
       keyword: query.toLowerCase(),
     });
     if (error) throw error;
-    results = (matches ?? []).map((r) => ({ ...r, similarity: r.similarity ?? 0 }));
+    results = (matches ?? []).map((r) => ({ ...r, structured: (r.structured ?? {}) as Record<string, unknown>, similarity: r.similarity ?? 0 }));
   } catch (error) {
     console.error("[obru] semantic search fell back", error);
     const { data: rows } = await supabase
@@ -236,7 +236,7 @@ export async function searchMemories(
       .ilike("search_text", `%${query.toLowerCase()}%`)
       .order("created_at", { ascending: false })
       .limit(8);
-    results = (rows ?? []).map((r) => ({ ...r, similarity: 0.5 }));
+    results = (rows ?? []).map((r) => ({ ...r, structured: (r.structured ?? {}) as Record<string, unknown>, similarity: 0.5 }));
   }
 
   results = results.filter((r) => r.similarity > 0.18).slice(0, 6);
