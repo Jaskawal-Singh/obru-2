@@ -41,7 +41,9 @@ export function CaptureThumb({ memory, className = "" }: { memory: Memory; class
 
 export function MemoryCard({ memory }: { memory: Memory }) {
   const detail = Object.entries(memory.structured ?? {})
-    .filter(([kind]) => ["phone", "email", "url", "address", "location", "date", "price"].includes(kind))
+    .filter(([kind]) =>
+      ["phone", "email", "url", "address", "location", "date", "price"].includes(kind),
+    )
     .slice(0, 2)
     .map(([, value]) => (Array.isArray(value) ? value[0] : value))
     .filter(Boolean) as string[];
