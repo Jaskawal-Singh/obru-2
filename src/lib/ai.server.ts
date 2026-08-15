@@ -9,23 +9,77 @@
  * touching any other part of the app.
  */
 
-const GATEWAY = "https://ai.gateway.lovable.dev/v1";
-const UNDERSTAND_MODEL = "google/gemini-3.6-flash";
-const ANSWER_MODEL = "google/gemini-3.6-flash";
-const EMBED_MODEL = "openai/text-embedding-3-small";
-
 export class AiUnavailableError extends Error {}
 
-function apiKey(): string {
-  const key = process.env["LOVABLE_API_KEY"];
-  if (!key) throw new AiUnavailableError("AI is not configured for this app yet.");
-  return key;
+/**
+ * Provider resolution.
+ *
+ * Order of preference:
+ *   1. OPENAI_API_KEY        -> OpenAI directly (best for local development)
+ *   2. AI_API_KEY + AI_BASE_URL -> any OpenAI-compatible provider (Groq, OpenRouter, Ollama…)
+ *   3. LOVABLE_API_KEY       -> Lovable AI Gateway (default in the hosted app)
+ *
+ * Every model id can be overridden with env vars, because model names differ
+ * between providers.
+ */
+type Provider = {
+  baseUrl: string;
+  headers: Record<string, string>;
+  understandModel: string;
+  answerModel: string;
+  embedModel: string;
+};
+
+function env(name: string): string | undefined {
+  const value = process.env[name];
+  return value && value.trim() ? value.trim() : undefined;
 }
 
-async function gateway(path: string, body: unknown): Promise<unknown> {
-  const res = await fetch(`${GATEWAY}${path}`, {
+function resolveProvider(): Provider {
+  const openaiKey = env("OPENAI_API_KEY");
+  if (openaiKey) {
+    return {
+      baseUrl: env("OPENAI_BASE_URL") ?? "https://api.openai.com/v1",
+      headers: { Authorization: `Bearer ${openaiKey}` },
+      understandModel: env("AI_UNDERSTAND_MODEL") ?? "gpt-4o-mini",
+      answerModel: env("AI_ANSWER_MODEL") ?? "gpt-4o-mini",
+      embedModel: env("AI_EMBED_MODEL") ?? "text-embedding-3-small",
+    };
+  }
+
+  const customKey = env("AI_API_KEY");
+  const customBase = env("AI_BASE_URL");
+  if (customKey && customBase) {
+    return {
+      baseUrl: customBase.replace(/\/$/, ""),
+      headers: { Authorization: `Bearer ${customKey}` },
+      understandModel: env("AI_UNDERSTAND_MODEL") ?? "gpt-4o-mini",
+      answerModel: env("AI_ANSWER_MODEL") ?? "gpt-4o-mini",
+      embedModel: env("AI_EMBED_MODEL") ?? "text-embedding-3-small",
+    };
+  }
+
+  const lovableKey = env("LOVABLE_API_KEY");
+  if (lovableKey) {
+    return {
+      baseUrl: "https://ai.gateway.lovable.dev/v1",
+      headers: { "Lovable-API-Key": lovableKey },
+      understandModel: env("AI_UNDERSTAND_MODEL") ?? "google/gemini-3.6-flash",
+      answerModel: env("AI_ANSWER_MODEL") ?? "google/gemini-3.6-flash",
+      embedModel: env("AI_EMBED_MODEL") ?? "openai/text-embedding-3-small",
+    };
+  }
+
+  throw new AiUnavailableError(
+    "AI is not configured. Set OPENAI_API_KEY (or AI_API_KEY + AI_BASE_URL) in .env for local development.",
+  );
+}
+
+async function gateway(path: string, body: Record<string, unknown>): Promise<unknown> {
+  const provider = resolveProvider();
+  const res = await fetch(`${provider.baseUrl}${path}`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", "Lovable-API-Key": apiKey() },
+    headers: { "Content-Type": "application/json", ...provider.headers },
     body: JSON.stringify(body),
   });
   if (res.status === 429)
@@ -38,6 +92,7 @@ async function gateway(path: string, body: unknown): Promise<unknown> {
   }
   return res.json();
 }
+
 
 export type Entity = { kind: string; label: string | undefined; value: string };
 
