@@ -1,12 +1,11 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { listMemories } from "@/lib/memory-client";
 import { MemoryCard } from "@/components/obru/memory-card";
 import { ObruMark } from "@/components/obru/logo";
 import { supabase } from "@/integrations/supabase/client";
-import { useQueryClient } from "@tanstack/react-query";
-import { Camera, Search, LogOut, Sparkles } from "lucide-react";
+import { Plus, Search, LogOut, Sparkles, RefreshCw } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/home")({
   head: () => ({
@@ -25,9 +24,15 @@ function Home() {
   const queryClient = useQueryClient();
   const [query, setQuery] = useState("");
 
-  const { data: memories, isLoading, isError } = useQuery({
+  const {
+    data: memories,
+    isLoading,
+    isError,
+    refetch,
+    isRefetching,
+  } = useQuery({
     queryKey: ["memories"],
-    queryFn: () => listMemories(20),
+    queryFn: () => listMemories(50),
   });
 
   async function signOut() {
@@ -37,7 +42,7 @@ function Home() {
     navigate({ to: "/auth", replace: true });
   }
 
-  function search(event: React.FormEvent) {
+  function handleSearch(event: React.FormEvent) {
     event.preventDefault();
     if (!query.trim()) return;
     navigate({ to: "/search", search: { q: query.trim() } });
@@ -58,19 +63,20 @@ function Home() {
         <button
           onClick={signOut}
           aria-label="Sign out"
+          title="Sign out"
           className="flex size-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent"
         >
           <LogOut className="size-4" />
         </button>
       </header>
 
-      <form onSubmit={search} className="rise mt-8">
+      <form onSubmit={handleSearch} className="rise mt-8">
         <div className="surface flex items-center gap-3 px-4 py-3.5">
           <Search className="size-5 shrink-0 text-muted-foreground" />
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="What are you looking for?"
+            placeholder="Search your memories…"
             className="w-full bg-transparent text-base outline-none placeholder:text-muted-foreground"
             enterKeyHint="search"
           />
@@ -85,30 +91,46 @@ function Home() {
             ))}
           </div>
         ) : isError ? (
-          <p className="surface p-6 text-center text-sm text-muted-foreground">
-            Obru couldn't reach your memories. Check your connection and try again.
-          </p>
+          <div className="surface p-6 text-center">
+            <p className="text-sm text-muted-foreground">
+              Obru couldn't reach your memories right now.
+            </p>
+            <button
+              onClick={() => refetch()}
+              disabled={isRefetching}
+              className="mt-4 inline-flex items-center gap-2 text-xs font-medium text-primary hover:underline"
+            >
+              <RefreshCw className={`size-3.5 ${isRefetching ? "animate-spin" : ""}`} />
+              Try again
+            </button>
+          </div>
         ) : (memories?.length ?? 0) === 0 ? (
           <div className="surface rise flex flex-col items-center px-6 py-12 text-center">
             <span className="ember breathe flex size-14 items-center justify-center rounded-full">
               <Sparkles className="size-6" />
             </span>
-            <h2 className="mt-6 text-2xl">Your memory starts here</h2>
-            <p className="mt-2 max-w-[16rem] text-sm text-muted-foreground">
-              Capture something you don't want to forget — a shop board, a number, a note.
+            <h2 className="mt-6 text-2xl font-normal">Your memory starts here</h2>
+            <p className="mt-2 max-w-[16rem] text-sm text-muted-foreground leading-relaxed">
+              Capture something you don't want to forget — a note, a thought, a detail.
             </p>
             <Link
               to="/capture"
-              className="ember mt-7 flex h-12 items-center justify-center rounded-full px-8 text-sm font-medium"
+              className="ember mt-7 flex h-12 items-center justify-center gap-2 rounded-full px-8 text-sm font-medium shadow-[var(--shadow-soft)] transition-transform active:scale-95"
             >
-              Capture
+              <Plus className="size-4" />
+              Capture memory
             </Link>
           </div>
         ) : (
           <>
-            <h2 className="mb-3 px-1 text-xs uppercase tracking-[0.16em] text-muted-foreground">
-              Recent memories
-            </h2>
+            <div className="mb-3 flex items-center justify-between px-1">
+              <h2 className="text-xs uppercase tracking-[0.16em] text-muted-foreground">
+                Recent memories
+              </h2>
+              <span className="text-xs text-muted-foreground">
+                {memories!.length} {memories!.length === 1 ? "item" : "items"}
+              </span>
+            </div>
             <div className="space-y-3">
               {memories!.map((memory) => (
                 <MemoryCard key={memory.id} memory={memory} />
@@ -120,10 +142,10 @@ function Home() {
 
       <Link
         to="/capture"
-        className="ember fixed bottom-7 left-1/2 flex h-16 w-[min(22rem,calc(100vw-2.5rem))] -translate-x-1/2 items-center justify-center gap-3 rounded-full text-base font-medium shadow-[var(--shadow-lift)] transition-transform active:scale-[0.98]"
+        className="ember fixed bottom-7 left-1/2 flex h-16 w-[min(22rem,calc(100vw-2.5rem))] -translate-x-1/2 items-center justify-center gap-2 rounded-full text-base font-medium shadow-[var(--shadow-lift)] transition-transform active:scale-[0.98]"
       >
-        <Camera className="size-5" />
-        Capture
+        <Plus className="size-5" />
+        Capture memory
       </Link>
     </main>
   );

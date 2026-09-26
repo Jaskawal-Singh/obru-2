@@ -7,154 +7,147 @@ export type Json =
   | Json[]
 
 export type Database = {
-  // Allows to automatically instantiate createClient with right options
-  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
-    PostgrestVersion: "14.15"
+    PostgrestVersion: "14.5"
   }
   public: {
     Tables: {
       memories: {
         Row: {
-          capture_type: string
-          categories: string[]
+          archived_at: string | null
+          content: string | null
           created_at: string
-          embedding: string | null
           id: string
-          image_path: string | null
-          keywords: string[]
           processing_error: string | null
-          search_text: string
-          source_text: string | null
+          source_metadata: Json
           status: string
-          structured: Json
-          summary: string
-          title: string
+          summary: string | null
+          title: string | null
           updated_at: string
           user_id: string
         }
         Insert: {
-          capture_type?: string
-          categories?: string[]
+          archived_at?: string | null
+          content?: string | null
           created_at?: string
-          embedding?: string | null
           id?: string
-          image_path?: string | null
-          keywords?: string[]
           processing_error?: string | null
-          search_text?: string
-          source_text?: string | null
+          source_metadata?: Json
           status?: string
-          structured?: Json
-          summary?: string
-          title?: string
+          summary?: string | null
+          title?: string | null
           updated_at?: string
           user_id: string
         }
         Update: {
-          capture_type?: string
-          categories?: string[]
+          archived_at?: string | null
+          content?: string | null
           created_at?: string
-          embedding?: string | null
           id?: string
-          image_path?: string | null
-          keywords?: string[]
           processing_error?: string | null
-          search_text?: string
-          source_text?: string | null
+          source_metadata?: Json
           status?: string
-          structured?: Json
-          summary?: string
-          title?: string
+          summary?: string | null
+          title?: string | null
           updated_at?: string
           user_id?: string
         }
         Relationships: []
       }
-      memory_entities: {
+      memory_assets: {
         Row: {
+          asset_metadata: Json
           created_at: string
+          file_size_bytes: number
           id: string
-          kind: string
-          label: string | null
           memory_id: string
+          mime_type: string
+          original_filename: string | null
+          sha256_checksum: string | null
+          storage_path: string
           user_id: string
-          value: string
         }
         Insert: {
+          asset_metadata?: Json
           created_at?: string
+          file_size_bytes: number
           id?: string
-          kind: string
-          label?: string | null
           memory_id: string
+          mime_type: string
+          original_filename?: string | null
+          sha256_checksum?: string | null
+          storage_path: string
           user_id: string
-          value: string
         }
         Update: {
+          asset_metadata?: Json
           created_at?: string
+          file_size_bytes?: number
           id?: string
-          kind?: string
-          label?: string | null
           memory_id?: string
+          mime_type?: string
+          original_filename?: string | null
+          sha256_checksum?: string | null
+          storage_path?: string
           user_id?: string
-          value?: string
         }
         Relationships: [
           {
-            foreignKeyName: "memory_entities_memory_id_fkey"
-            columns: ["memory_id"]
+            foreignKeyName: "fk_memory_assets_parent"
+            columns: ["memory_id", "user_id"]
             isOneToOne: false
             referencedRelation: "memories"
-            referencedColumns: ["id"]
+            referencedColumns: ["id", "user_id"]
           },
         ]
       }
-      profiles: {
+      memory_chunks: {
         Row: {
+          chunk_index: number
+          chunk_type: string
+          content: string
           created_at: string
-          display_name: string | null
           id: string
-          updated_at: string
+          memory_id: string
+          metadata: Json
+          user_id: string
         }
         Insert: {
+          chunk_index?: number
+          chunk_type?: string
+          content: string
           created_at?: string
-          display_name?: string | null
-          id: string
-          updated_at?: string
+          id?: string
+          memory_id: string
+          metadata?: Json
+          user_id: string
         }
         Update: {
+          chunk_index?: number
+          chunk_type?: string
+          content?: string
           created_at?: string
-          display_name?: string | null
           id?: string
-          updated_at?: string
+          memory_id?: string
+          metadata?: Json
+          user_id?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "fk_memory_chunks_parent"
+            columns: ["memory_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "memories"
+            referencedColumns: ["id", "user_id"]
+          },
+        ]
       }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      match_memories: {
-        Args: {
-          keyword?: string
-          match_count?: number
-          query_embedding: string
-        }
-        Returns: {
-          capture_type: string
-          categories: string[]
-          created_at: string
-          id: string
-          image_path: string
-          keywords: string[]
-          similarity: number
-          source_text: string
-          structured: Json
-          summary: string
-          title: string
-        }[]
-      }
+      [_ in never]: never
     }
     Enums: {
       [_ in never]: never
@@ -173,12 +166,12 @@ export type Tables<
   DefaultSchemaTableNameOrOptions extends
     | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
         DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -202,11 +195,11 @@ export type TablesInsert<
   DefaultSchemaTableNameOrOptions extends
     | keyof DefaultSchema["Tables"]
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -227,11 +220,11 @@ export type TablesUpdate<
   DefaultSchemaTableNameOrOptions extends
     | keyof DefaultSchema["Tables"]
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -252,11 +245,11 @@ export type Enums<
   DefaultSchemaEnumNameOrOptions extends
     | keyof DefaultSchema["Enums"]
     | { schema: keyof DatabaseWithoutInternals },
-  EnumName extends DefaultSchemaEnumNameOrOptions extends {
+  EnumName extends (DefaultSchemaEnumNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaEnumNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -269,11 +262,11 @@ export type CompositeTypes<
   PublicCompositeTypeNameOrOptions extends
     | keyof DefaultSchema["CompositeTypes"]
     | { schema: keyof DatabaseWithoutInternals },
-  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
+  CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
-    : never = never,
+    : never) = never,
 > = PublicCompositeTypeNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }

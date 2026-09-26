@@ -2,11 +2,10 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { deleteMemory, updateMemory, retryMemory } from "@/lib/memories.functions";
-import { friendlyDate, getMemory, signedUrl } from "@/lib/memory-client";
-import { Input } from "@/components/ui/input";
+import { deleteMemory, updateMemory } from "@/lib/memories.functions";
+import { friendlyDate, getMemory } from "@/lib/memory-client";
 import { toast } from "sonner";
-import { ArrowLeft, Copy, Pencil, Share2, Trash2, Check, RotateCcw, Loader2 } from "lucide-react";
+import { ArrowLeft, Copy, Pencil, Trash2, Check, X, Loader2 } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/memory/$id")({
   head: () => ({
@@ -21,54 +20,32 @@ export const Route = createFileRoute("/_authenticated/memory/$id")({
   component: MemoryDetail,
 });
 
-const LABELS: Record<string, string> = {
-  phone: "Phone",
-  email: "Email",
-  url: "Link",
-  person: "Person",
-  business: "Business",
-  address: "Address",
-  location: "Location",
-  date: "Date",
-  time: "Time",
-  price: "Price",
-  product: "Product",
-  instruction: "Instructions",
-  note: "Note",
-  other: "Detail",
-};
-
 function MemoryDetail() {
   const { id } = Route.useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const remove = useServerFn(deleteMemory);
   const save = useServerFn(updateMemory);
-  const retry = useServerFn(retryMemory);
 
   const {
     data: memory,
     isLoading,
-    refetch,
+    isError,
   } = useQuery({
     queryKey: ["memory", id],
     queryFn: () => getMemory(id),
   });
 
-  const [url, setUrl] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState("");
-  const [summary, setSummary] = useState("");
+  const [content, setContent] = useState("");
+  const [isSavingEdit, setIsSavingEdit] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   useEffect(() => {
     if (!memory) return;
-    setTitle(memory.title);
-    setSummary(memory.summary);
-    let active = true;
-    signedUrl(memory.image_path).then((value) => active && setUrl(value));
-    return () => {
-      active = false;
-    };
+    setTitle(memory.title ?? "");
+    setContent(memory.content ?? "");
   }, [memory]);
 
   if (isLoading) {
@@ -79,92 +56,86 @@ function MemoryDetail() {
     );
   }
 
-  if (!memory) {
+  if (isError || !memory) {
     return (
       <main className="mx-auto w-full max-w-md px-5 pt-16 text-center">
         <h1 className="text-2xl">This memory isn't here</h1>
-        <p className="mt-2 text-sm text-muted-foreground">It may have been deleted.</p>
+        <p className="mt-2 text-sm text-muted-foreground">
+          It may have been deleted or does not belong to this account.
+        </p>
         <Link
           to="/home"
-          className="ember mt-8 inline-flex h-12 items-center rounded-full px-8 text-sm"
+          className="ember mt-8 inline-flex h-12 items-center rounded-full px-8 text-sm font-medium"
         >
-          Back home
+          Back to memories
         </Link>
       </main>
     );
   }
 
-  const details = Object.entries(memory.structured ?? {}).flatMap(([kind, value]) =>
-    (Array.isArray(value) ? value : [value]).map((v) => ({ kind, value: String(v) })),
-  );
-
-  const shareText = [
-    memory.title,
-    memory.summary,
-    ...details.map((d) => `${LABELS[d.kind] ?? d.kind}: ${d.value}`),
-  ]
-    .filter(Boolean)
-    .join("\n");
-
-  async function copyAll() {
-    await navigator.clipboard.writeText(shareText);
-    toast.success("Copied to your clipboard.");
-  }
-
-  async function share() {
-    if (navigator.share) {
-      try {
-        await navigator.share({ title: memory!.title, text: shareText });
-      } catch {
-        /* dismissed */
-      }
-    } else {
-      await copyAll();
+  async function copyContent() {
+    const textToCopy = [memory!.title, memory!.content].filter(Boolean).join("\n\n");
+    if (!textToCopy) return;
+    try {
+      await navigator.clipboard.writeText(textToCopy);
+      toast.success("Copied to clipboard.");
+    } catch {
+      toast.error("Couldn't copy to clipboard.");
     }
   }
 
-  async function commitEdit() {
+  async function commitEdit(e?: React.FormEvent) {
+    if (e) e.preventDefault();
+    const trimmedContent = content.trim();
+    if (!trimmedContent) {
+      toast.error("Memory content cannot be empty.");
+      return;
+    }
+
+    setIsSavingEdit(true);
     try {
-      await save({ data: { id, title: title.trim() || memory!.title, summary } });
+      await save({
+        data: {
+          id,
+          title: title.trim() || undefined,
+          content: trimmedContent,
+        },
+      });
       await queryClient.invalidateQueries({ queryKey: ["memory", id] });
       await queryClient.invalidateQueries({ queryKey: ["memories"] });
       setEditing(false);
-      toast.success("Saved.");
-    } catch {
-      toast.error("Those changes couldn't be saved.");
+      toast.success("Memory updated.");
+    } catch (err) {
+      console.error("[obru] update failed:", err);
+      toast.error("Obru couldn't save those changes.");
+    } finally {
+      setIsSavingEdit(false);
     }
   }
 
   async function destroy() {
-    if (!confirm("Delete this memory? This can't be undone.")) return;
+    if (!confirm("Delete this memory? This cannot be undone.")) return;
+    setIsDeleting(true);
     try {
       await remove({ data: { id } });
       await queryClient.invalidateQueries({ queryKey: ["memories"] });
       toast.success("Memory deleted.");
       navigate({ to: "/home", replace: true });
-    } catch {
+    } catch (err) {
+      console.error("[obru] delete failed:", err);
       toast.error("Obru couldn't delete this memory.");
-    }
-  }
-
-  async function handleRetry() {
-    try {
-      await retry({ data: { id } });
-      await refetch();
-      await queryClient.invalidateQueries({ queryKey: ["memories"] });
-      toast.success("Obru understood this memory.");
-    } catch {
-      toast.error("Obru still couldn't understand this memory.");
+    } finally {
+      setIsDeleting(false);
     }
   }
 
   return (
-    <main className="mx-auto w-full max-w-md px-5 pb-16 pt-8">
+    <main className="mx-auto w-full max-w-md px-5 pb-20 pt-8">
       <header className="flex items-center justify-between">
         <Link
           to="/home"
           className="flex size-9 items-center justify-center rounded-full transition-colors hover:bg-accent"
-          aria-label="Back"
+          aria-label="Back to feed"
         >
           <ArrowLeft className="size-5" />
         </Link>
@@ -173,169 +144,121 @@ function MemoryDetail() {
         </span>
       </header>
 
-      <div className="rise mt-6">
-        {(memory.status === "processing" || memory.status === "failed") && (
-          <div
-            className={`surface mb-6 flex items-center gap-4 p-4 ${
-              memory.status === "failed" ? "border-destructive/30 bg-destructive/5" : ""
-            }`}
-          >
-            {memory.status === "processing" ? (
-              <>
-                <Loader2 className="size-5 animate-spin text-primary" />
-                <div>
-                  <p className="text-sm font-medium">Obru is still understanding this…</p>
-                  <p className="text-xs text-muted-foreground">Check back in a moment.</p>
-                </div>
-              </>
-            ) : (
-              <>
-                <RotateCcw className="size-5 text-destructive" />
-                <div className="flex-1">
-                  <p className="text-sm font-medium">Obru didn't understand this</p>
-                  <p className="text-xs text-muted-foreground">
-                    {memory.processing_error || "Something went wrong while reading this capture."}
-                  </p>
-                </div>
-                <button
-                  onClick={handleRetry}
-                  className="ember flex h-9 items-center justify-center rounded-full px-4 text-xs font-medium"
-                >
-                  Retry
-                </button>
-              </>
-            )}
-          </div>
-        )}
-
+      <div className="rise mt-6 space-y-6">
         {editing ? (
-          <div className="space-y-3">
-            <Input
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              className="h-12 rounded-2xl bg-card text-lg"
-            />
+          <form onSubmit={commitEdit} className="space-y-4">
             <div className="surface p-4">
-              <textarea
-                value={summary}
-                onChange={(e) => setSummary(e.target.value)}
-                rows={4}
-                className="w-full resize-none bg-transparent text-sm outline-none"
+              <label
+                htmlFor="edit-title"
+                className="mb-1 block text-xs uppercase tracking-wider text-muted-foreground"
+              >
+                Title (optional)
+              </label>
+              <input
+                id="edit-title"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                maxLength={200}
+                placeholder="Title"
+                className="w-full bg-transparent text-lg font-medium outline-none placeholder:text-muted-foreground/60"
               />
             </div>
-            <button
-              onClick={commitEdit}
-              className="ember flex h-12 w-full items-center justify-center gap-2 rounded-full text-sm font-medium"
-            >
-              <Check className="size-4" /> Save changes
-            </button>
-          </div>
+
+            <div className="surface p-4">
+              <label
+                htmlFor="edit-content"
+                className="mb-1 block text-xs uppercase tracking-wider text-muted-foreground"
+              >
+                Content
+              </label>
+              <textarea
+                id="edit-content"
+                value={content}
+                onChange={(e) => setContent(e.target.value)}
+                rows={8}
+                required
+                className="w-full resize-none bg-transparent text-base leading-relaxed outline-none"
+              />
+            </div>
+
+            <div className="flex gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setTitle(memory.title ?? "");
+                  setContent(memory.content ?? "");
+                  setEditing(false);
+                }}
+                disabled={isSavingEdit}
+                className="surface flex h-12 flex-1 items-center justify-center gap-1.5 text-sm font-medium"
+              >
+                <X className="size-4" /> Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={isSavingEdit || !content.trim()}
+                className="ember flex h-12 flex-1 items-center justify-center gap-1.5 rounded-full text-sm font-medium"
+              >
+                {isSavingEdit ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <Check className="size-4" />
+                )}
+                Save
+              </button>
+            </div>
+          </form>
         ) : (
           <>
-            <h1 className="text-3xl leading-tight">{memory.title}</h1>
-            {memory.summary && (
-              <p className="mt-3 text-base leading-relaxed text-muted-foreground">
-                {memory.summary}
-              </p>
-            )}
+            <div>
+              <h1 className="text-2xl font-normal leading-snug">
+                {memory.title?.trim() || "Untitled memory"}
+              </h1>
+              {memory.status && memory.status !== "ready" && (
+                <span className="mt-2 inline-block rounded-full bg-accent px-2.5 py-0.5 text-xs text-accent-foreground capitalize">
+                  {memory.status}
+                </span>
+              )}
+            </div>
+
+            <section className="surface p-5">
+              <h2 className="mb-2 text-xs uppercase tracking-wider text-muted-foreground">
+                Stored Content
+              </h2>
+              <div className="whitespace-pre-wrap text-base leading-relaxed text-foreground">
+                {memory.content || (
+                  <span className="text-muted-foreground italic">No text content stored.</span>
+                )}
+              </div>
+            </section>
+
+            <div className="grid grid-cols-3 gap-3 pt-2">
+              <button
+                onClick={copyContent}
+                className="surface flex flex-col items-center gap-1.5 py-3.5 text-xs font-medium transition-transform active:scale-95"
+              >
+                <Copy className="size-4 text-primary" />
+                <span>Copy</span>
+              </button>
+              <button
+                onClick={() => setEditing(true)}
+                className="surface flex flex-col items-center gap-1.5 py-3.5 text-xs font-medium transition-transform active:scale-95"
+              >
+                <Pencil className="size-4 text-primary" />
+                <span>Edit</span>
+              </button>
+              <button
+                onClick={destroy}
+                disabled={isDeleting}
+                className="surface flex flex-col items-center gap-1.5 py-3.5 text-xs font-medium text-destructive transition-transform active:scale-95 disabled:opacity-50"
+              >
+                <Trash2 className="size-4" />
+                <span>{isDeleting ? "Deleting…" : "Delete"}</span>
+              </button>
+            </div>
           </>
         )}
-
-        {memory.categories.length > 0 && (
-          <div className="mt-4 flex flex-wrap gap-2">
-            {memory.categories.map((c) => (
-              <span
-                key={c}
-                className="rounded-full bg-accent px-3 py-1 text-xs capitalize text-accent-foreground"
-              >
-                {c}
-              </span>
-            ))}
-          </div>
-        )}
-
-        {details.length > 0 && (
-          <section className="surface mt-7 divide-y divide-border p-0">
-            {details.map((d, i) => (
-              <div
-                key={`${d.kind}-${i}`}
-                className="flex items-start justify-between gap-4 px-4 py-3.5"
-              >
-                <span className="text-xs uppercase tracking-[0.14em] text-muted-foreground">
-                  {LABELS[d.kind] ?? d.kind}
-                </span>
-                <span className="max-w-[60%] break-words text-right text-sm font-medium">
-                  {d.kind === "phone" ? (
-                    <a href={`tel:${d.value.replace(/\s/g, "")}`} className="text-primary">
-                      {d.value}
-                    </a>
-                  ) : d.kind === "url" ? (
-                    <a href={d.value} target="_blank" rel="noreferrer" className="text-primary">
-                      {d.value}
-                    </a>
-                  ) : d.kind === "email" ? (
-                    <a href={`mailto:${d.value}`} className="text-primary">
-                      {d.value}
-                    </a>
-                  ) : (
-                    d.value
-                  )}
-                </span>
-              </div>
-            ))}
-          </section>
-        )}
-
-        <section className="mt-8">
-          <h2 className="mb-3 px-1 text-xs uppercase tracking-[0.16em] text-muted-foreground">
-            Original capture
-          </h2>
-          {url && (
-            <div className="surface overflow-hidden p-0">
-              <img src={url} alt={memory.title} className="w-full object-cover" />
-            </div>
-          )}
-          {memory.source_text && (
-            <div className="surface mt-3 whitespace-pre-wrap p-4 text-sm leading-relaxed">
-              {memory.source_text}
-            </div>
-          )}
-          {!url && !memory.source_text && (
-            <p className="text-sm text-muted-foreground">The original capture isn't available.</p>
-          )}
-        </section>
-
-        <div className="mt-8 grid grid-cols-4 gap-2">
-          <Action icon={Copy} label="Copy" onClick={copyAll} />
-          <Action icon={Share2} label="Share" onClick={share} />
-          <Action icon={Pencil} label="Edit" onClick={() => setEditing((v) => !v)} />
-          <Action icon={Trash2} label="Delete" onClick={destroy} destructive />
-        </div>
       </div>
     </main>
-  );
-}
-
-function Action({
-  icon: Icon,
-  label,
-  onClick,
-  destructive = false,
-}: {
-  icon: React.ComponentType<{ className?: string }>;
-  label: string;
-  onClick: () => void;
-  destructive?: boolean;
-}) {
-  return (
-    <button
-      onClick={onClick}
-      className={`surface flex flex-col items-center gap-1.5 py-3 text-xs transition-transform active:scale-95 ${
-        destructive ? "text-destructive" : ""
-      }`}
-    >
-      <Icon className="size-4" />
-      {label}
-    </button>
   );
 }

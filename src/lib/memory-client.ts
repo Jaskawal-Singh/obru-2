@@ -2,42 +2,47 @@ import { supabase } from "@/integrations/supabase/client";
 
 export type Memory = {
   id: string;
-  title: string;
-  summary: string;
-  capture_type: string;
-  image_path: string | null;
-  keywords: string[];
-  categories: string[];
-  structured: Record<string, unknown>;
-  source_text: string | null;
+  user_id: string;
+  title: string | null;
+  content: string | null;
+  summary: string | null;
   status: string;
   processing_error: string | null;
+  source_metadata: Record<string, unknown> | null;
   created_at: string;
+  updated_at: string;
+  archived_at: string | null;
 };
 
-export const SELECT =
-  "id, title, summary, capture_type, image_path, keywords, categories, structured, source_text, status, processing_error, created_at";
+export const MEMORY_SELECT =
+  "id, user_id, title, content, summary, status, processing_error, source_metadata, created_at, updated_at, archived_at";
 
 export async function listMemories(limit = 20): Promise<Memory[]> {
   const { data, error } = await supabase
     .from("memories")
-    .select(SELECT)
+    .select(MEMORY_SELECT)
+    .is("archived_at", null)
     .order("created_at", { ascending: false })
     .limit(limit);
-  if (error) throw new Error("Obru couldn't load your memories.");
+  if (error) {
+    console.error("[obru] listMemories failed:", error);
+    throw new Error("Obru couldn't load your memories.");
+  }
   return (data ?? []) as unknown as Memory[];
 }
 
 export async function getMemory(id: string): Promise<Memory | null> {
-  const { data, error } = await supabase.from("memories").select(SELECT).eq("id", id).maybeSingle();
-  if (error) throw new Error("Obru couldn't open this memory.");
+  const { data, error } = await supabase
+    .from("memories")
+    .select(MEMORY_SELECT)
+    .eq("id", id)
+    .is("archived_at", null)
+    .maybeSingle();
+  if (error) {
+    console.error("[obru] getMemory failed:", error);
+    throw new Error("Obru couldn't open this memory.");
+  }
   return (data as unknown as Memory) ?? null;
-}
-
-export async function signedUrl(path: string | null): Promise<string | null> {
-  if (!path) return null;
-  const { data } = await supabase.storage.from("captures").createSignedUrl(path, 60 * 60);
-  return data?.signedUrl ?? null;
 }
 
 /** Downscale a photo so captures stay fast to upload and understand. */

@@ -4,9 +4,8 @@ import { z } from "zod";
 import { createMemoryRecord, understandAndSaveMemory, searchMemories } from "./memory.service";
 
 const createSchema = z.object({
-  captureType: z.enum(["photo", "text"]),
-  text: z.string().max(20000).optional(),
-  imagePath: z.string().max(500).optional(),
+  title: z.string().max(200).optional(),
+  content: z.string().min(1, "Memory content cannot be empty").max(20000),
 });
 
 export const createMemory = createServerFn({ method: "POST" })
@@ -34,23 +33,17 @@ export const deleteMemory = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => z.object({ id: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
-    const { data: memory } = await context.supabase
-      .from("memories")
-      .select("image_path")
-      .eq("id", data.id)
-      .eq("user_id", context.userId)
-      .maybeSingle();
-
     const { error } = await context.supabase
       .from("memories")
       .delete()
       .eq("id", data.id)
       .eq("user_id", context.userId);
-    if (error) throw new Error("Obru couldn't delete this memory.");
 
-    if (memory?.image_path) {
-      await context.supabase.storage.from("captures").remove([memory.image_path]);
+    if (error) {
+      console.error("[obru] deleteMemory failed:", error);
+      throw new Error("Obru couldn't delete this memory.");
     }
+
     return { ok: true };
   });
 
@@ -60,18 +53,27 @@ export const updateMemory = createServerFn({ method: "POST" })
     z
       .object({
         id: z.string().uuid(),
-        title: z.string().min(1).max(200),
-        summary: z.string().max(2000),
+        title: z.string().max(200).optional(),
+        content: z.string().min(1, "Content cannot be empty").max(20000),
       })
       .parse(input),
   )
   .handler(async ({ data, context }) => {
     const { error } = await context.supabase
       .from("memories")
-      .update({ title: data.title, summary: data.summary })
+      .update({
+        title: data.title?.trim() || null,
+        content: data.content.trim(),
+        updated_at: new Date().toISOString(),
+      })
       .eq("id", data.id)
       .eq("user_id", context.userId);
-    if (error) throw new Error("Obru couldn't save those changes.");
+
+    if (error) {
+      console.error("[obru] updateMemory failed:", error);
+      throw new Error("Obru couldn't save those changes.");
+    }
+
     return { ok: true };
   });
 
@@ -79,11 +81,5 @@ export const retryMemory = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => z.object({ id: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
-    const { error } = await context.supabase
-      .from("memories")
-      .update({ status: "processing", processing_error: null })
-      .eq("id", data.id)
-      .eq("user_id", context.userId);
-    if (error) throw new Error("Obru couldn't retry this memory.");
     return understandAndSaveMemory(context.supabase, context.userId, data.id);
   });
