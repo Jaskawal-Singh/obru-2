@@ -1,7 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { lovable } from "@/integrations/lovable/index";
 import { ObruWordmark } from "@/components/obru/logo";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -19,6 +18,67 @@ export const Route = createFileRoute("/auth")({
   }),
   component: AuthPage,
 });
+
+function getAuthErrorMessage(error: unknown, mode: "signin" | "signup"): string {
+  if (!error || typeof error !== "object") {
+    return "Something didn't work. Please try again.";
+  }
+
+  const err = error as { code?: string; message?: string; status?: number };
+  const code = (err.code ?? "").toLowerCase();
+  const message = (err.message ?? "").toLowerCase();
+
+  // 1. Email send rate limit
+  if (
+    code === "over_email_send_rate_limit" ||
+    code === "over_request_rate_limit" ||
+    err.status === 429 ||
+    message.includes("rate limit")
+  ) {
+    return "Email verification rate limit exceeded. Please wait a few minutes before trying again.";
+  }
+
+  // 2. User already registered
+  if (
+    code === "user_already_exists" ||
+    code === "email_exists" ||
+    message.includes("already registered") ||
+    message.includes("already exists") ||
+    message.includes("user already registered")
+  ) {
+    return "An account with this email already exists. Try signing in instead.";
+  }
+
+  // 3. Weak or pwned password
+  if (
+    code === "weak_password" ||
+    message.includes("weak") ||
+    message.includes("pwned") ||
+    message.includes("password should be at least")
+  ) {
+    return "That password is too weak or has appeared in a data breach. Please pick a stronger password.";
+  }
+
+  // 4. Invalid credentials
+  if (
+    code === "invalid_credentials" ||
+    code === "invalid_grant" ||
+    message.includes("invalid login") ||
+    message.includes("invalid credentials")
+  ) {
+    return "That email and password don't match. Please check your credentials.";
+  }
+
+  // 5. Invalid email format
+  if (code === "validation_failed" || message.includes("email address is invalid")) {
+    return "Please enter a valid email address.";
+  }
+
+  // Safe fallback
+  return mode === "signup"
+    ? "Could not create your account right now. Please try again."
+    : "Could not sign in right now. Please try again.";
+}
 
 function AuthPage() {
   const navigate = useNavigate();
@@ -42,11 +102,11 @@ function AuthPage() {
     try {
       if (mode === "signup") {
         const { data, error } = await supabase.auth.signUp({
-          email,
+          email: email.trim(),
           password,
           options: {
-            emailRedirectTo: window.location.origin,
-            data: { display_name: name || email.split("@")[0] },
+            emailRedirectTo: `${window.location.origin}/auth/callback`,
+            data: { display_name: name.trim() || email.split("@")[0] },
           },
         });
         if (error) throw error;
@@ -56,21 +116,16 @@ function AuthPage() {
         }
         navigate({ to: "/home", replace: true });
       } else {
-        const { error } = await supabase.auth.signInWithPassword({ email, password });
+        const { error } = await supabase.auth.signInWithPassword({
+          email: email.trim(),
+          password,
+        });
         if (error) throw error;
         navigate({ to: "/home", replace: true });
       }
     } catch (error) {
-      const message = error instanceof Error ? error.message : "";
-      toast.error(
-        /invalid login/i.test(message)
-          ? "That email and password don't match."
-          : /weak|pwned/i.test(message)
-            ? "That password has shown up in a data breach. Please pick a stronger one."
-          : /already registered/i.test(message)
-            ? "You already have an Obru account. Try signing in."
-            : "Something didn't work. Please try again.",
-      );
+      console.error("[obru-auth] Authentication error:", error);
+      toast.error(getAuthErrorMessage(error, mode));
     } finally {
       setBusy(false);
     }
@@ -78,26 +133,47 @@ function AuthPage() {
 
   async function google() {
     setBusy(true);
-    const result = await lovable.auth.signInWithOAuth("google", {
-      redirect_uri: window.location.origin,
-    });
-    if (result.error) {
+    try {
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: {
+          redirectTo: `${window.location.origin}/auth/callback`,
+        },
+      });
+
+      if (error) {
+        console.error("[obru-auth] Google sign-in failed:", error.message);
+        toast.error("Google sign-in is not available right now.");
+        setBusy(false);
+        return;
+      }
+      // Browser redirects to the OAuth provider URL
+    } catch (error) {
+      console.error("[obru-auth] Google sign-in unexpected error:", error);
+      toast.error("Google sign-in could not be started. Please try again.");
       setBusy(false);
-      toast.error("Google sign-in didn't work. Please try again.");
-      return;
     }
-    if (result.redirected) return;
-    navigate({ to: "/home", replace: true });
   }
 
   if (sentEmail) {
     return (
       <main className="mx-auto flex min-h-screen w-full max-w-md flex-col justify-center px-6">
         <div className="surface rise p-8 text-center">
-          <h1 className="text-2xl">Check your email</h1>
+          <h1 className="text-2xl font-normal">Check your email</h1>
           <p className="mt-3 text-sm text-muted-foreground">
             We sent a confirmation link to {email}. Open it to start your memory.
           </p>
+          <div className="mt-6">
+            <button
+              onClick={() => {
+                setSentEmail(false);
+                setMode("signin");
+              }}
+              className="text-xs text-primary hover:underline"
+            >
+              Back to sign in
+            </button>
+          </div>
         </div>
       </main>
     );
@@ -110,7 +186,7 @@ function AuthPage() {
       </Link>
 
       <div className="rise mt-14">
-        <h1 className="text-3xl">{mode === "signin" ? "Welcome back" : "Your memory starts here"}</h1>
+        <h1 className="text-3xl font-normal">{mode === "signin" ? "Welcome back" : "Your memory starts here"}</h1>
         <p className="mt-2 text-sm text-muted-foreground">
           {mode === "signin"
             ? "Everything you saved is waiting."
