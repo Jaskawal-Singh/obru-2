@@ -3,9 +3,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { deleteMemory, updateMemory } from "@/lib/memories.functions";
-import { friendlyDate, getMemory } from "@/lib/memory-client";
+import { friendlyDate, getMemory, getAssetSignedUrl } from "@/lib/memory-client";
 import { toast } from "sonner";
-import { ArrowLeft, Copy, Pencil, Trash2, Check, X, Loader2 } from "lucide-react";
+import { ArrowLeft, Copy, Pencil, Trash2, Check, X, Loader2, AlertCircle } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/memory/$id")({
   head: () => ({
@@ -34,6 +34,19 @@ function MemoryDetail() {
   } = useQuery({
     queryKey: ["memory", id],
     queryFn: () => getMemory(id),
+  });
+
+  const primaryAsset = memory?.assets?.[0];
+
+  const {
+    data: signedUrl,
+    isLoading: isImageLoading,
+    isError: isImageError,
+  } = useQuery({
+    queryKey: ["asset-signed-url", primaryAsset?.storage_path],
+    queryFn: () => getAssetSignedUrl(primaryAsset!.storage_path),
+    enabled: !!primaryAsset?.storage_path,
+    staleTime: 1000 * 60 * 30, // 30 minutes
   });
 
   const [editing, setEditing] = useState(false);
@@ -87,7 +100,7 @@ function MemoryDetail() {
   async function commitEdit(e?: React.FormEvent) {
     if (e) e.preventDefault();
     const trimmedContent = content.trim();
-    if (!trimmedContent) {
+    if (!trimmedContent && !primaryAsset) {
       toast.error("Memory content cannot be empty.");
       return;
     }
@@ -98,7 +111,7 @@ function MemoryDetail() {
         data: {
           id,
           title: title.trim() || undefined,
-          content: trimmedContent,
+          content: trimmedContent || undefined,
         },
       });
       await queryClient.invalidateQueries({ queryKey: ["memory", id] });
@@ -169,14 +182,14 @@ function MemoryDetail() {
                 htmlFor="edit-content"
                 className="mb-1 block text-xs uppercase tracking-wider text-muted-foreground"
               >
-                Content
+                {primaryAsset ? "Notes (optional)" : "Content"}
               </label>
               <textarea
                 id="edit-content"
                 value={content}
                 onChange={(e) => setContent(e.target.value)}
-                rows={8}
-                required
+                rows={primaryAsset ? 4 : 8}
+                placeholder={primaryAsset ? "Add or edit notes…" : "Memory content…"}
                 className="w-full resize-none bg-transparent text-base leading-relaxed outline-none"
               />
             </div>
@@ -196,7 +209,7 @@ function MemoryDetail() {
               </button>
               <button
                 type="submit"
-                disabled={isSavingEdit || !content.trim()}
+                disabled={isSavingEdit || (!content.trim() && !primaryAsset)}
                 className="ember flex h-12 flex-1 items-center justify-center gap-1.5 rounded-full text-sm font-medium"
               >
                 {isSavingEdit ? (
@@ -221,16 +234,43 @@ function MemoryDetail() {
               )}
             </div>
 
-            <section className="surface p-5">
-              <h2 className="mb-2 text-xs uppercase tracking-wider text-muted-foreground">
-                Stored Content
-              </h2>
-              <div className="whitespace-pre-wrap text-base leading-relaxed text-foreground">
-                {memory.content || (
-                  <span className="text-muted-foreground italic">No text content stored.</span>
+            {/* Photo Attachment */}
+            {primaryAsset && (
+              <div className="surface overflow-hidden rounded-2xl p-2.5">
+                {isImageLoading ? (
+                  <div className="flex aspect-video w-full items-center justify-center rounded-xl bg-muted/20">
+                    <span className="ember breathe size-6 rounded-full" />
+                  </div>
+                ) : isImageError || !signedUrl ? (
+                  <div className="flex aspect-video w-full flex-col items-center justify-center rounded-xl bg-destructive/5 p-4 text-center text-destructive">
+                    <AlertCircle className="mb-1.5 size-5" />
+                    <p className="text-xs">Image could not be loaded</p>
+                  </div>
+                ) : (
+                  <div className="overflow-hidden rounded-xl bg-black/5 dark:bg-black/30">
+                    <img
+                      src={signedUrl}
+                      alt={memory.title || "Captured photo"}
+                      className="max-h-[500px] w-full rounded-xl object-contain"
+                    />
+                  </div>
                 )}
               </div>
-            </section>
+            )}
+
+            {/* Stored Text Content */}
+            {(memory.content || !primaryAsset) && (
+              <section className="surface p-5">
+                <h2 className="mb-2 text-xs uppercase tracking-wider text-muted-foreground">
+                  Stored Content
+                </h2>
+                <div className="whitespace-pre-wrap text-base leading-relaxed text-foreground">
+                  {memory.content || (
+                    <span className="text-muted-foreground italic">No text content stored.</span>
+                  )}
+                </div>
+              </section>
+            )}
 
             <div className="grid grid-cols-3 gap-3 pt-2">
               <button

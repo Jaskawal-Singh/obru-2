@@ -1,14 +1,19 @@
 import { Link } from "@tanstack/react-router";
 import { friendlyDate, type Memory } from "@/lib/memory-client";
-import { FileText, Loader2, AlertCircle } from "lucide-react";
+import { FileText, Loader2, AlertCircle, Image as ImageIcon } from "lucide-react";
 
 export function MemoryCard({ memory }: { memory: Memory }) {
+  const hasImage =
+    Boolean(memory.source_metadata && (memory.source_metadata as Record<string, unknown>)["has_image"]) ||
+    Boolean(memory.assets && memory.assets.length > 0);
+
   const displayTitle =
     memory.title?.trim() ||
     memory.content?.trim().split("\n")[0]?.slice(0, 50) ||
-    "Untitled memory";
+    (hasImage ? "Photo memory" : "Untitled memory");
 
-  const displaySnippet = memory.content?.trim() || memory.summary?.trim() || "";
+  const displaySnippet =
+    memory.content?.trim() || memory.summary?.trim() || (hasImage ? "Photo captured" : "");
 
   const statusBadge =
     memory.status === "processing" ? (
@@ -28,7 +33,11 @@ export function MemoryCard({ memory }: { memory: Memory }) {
       className="surface rise flex items-start gap-4 p-4 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[var(--shadow-lift)]"
     >
       <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-foreground">
-        <FileText className="size-5 text-primary" />
+        {hasImage ? (
+          <ImageIcon className="size-5 text-primary" />
+        ) : (
+          <FileText className="size-5 text-primary" />
+        )}
       </div>
       <div className="min-w-0 flex-1">
         <div className="flex items-start justify-between gap-3">

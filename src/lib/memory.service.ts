@@ -11,7 +11,8 @@ import type { Database } from "@/integrations/supabase/types";
 
 export type CreateMemoryInput = {
   title?: string | undefined;
-  content: string;
+  content?: string | null | undefined;
+  hasImage?: boolean | undefined;
 };
 
 export type SearchResult = {
@@ -35,11 +36,7 @@ export async function createMemoryRecord(
   userId: string,
   input: CreateMemoryInput,
 ): Promise<{ id: string; title: string | null; content: string | null }> {
-  const trimmedContent = input.content.trim();
-  if (!trimmedContent) {
-    throw new Error("Memory content cannot be empty.");
-  }
-
+  const trimmedContent = input.content?.trim() ? input.content.trim() : null;
   const trimmedTitle = input.title?.trim() ? input.title.trim() : null;
 
   const { data: memory, error } = await supabase
@@ -50,7 +47,11 @@ export async function createMemoryRecord(
       content: trimmedContent,
       summary: null,
       status: "captured",
-      source_metadata: { client: "web", channel: "manual_entry" },
+      source_metadata: {
+        client: "web",
+        channel: "manual_entry",
+        has_image: Boolean(input.hasImage),
+      },
       processing_error: null,
     })
     .select("id, title, content")
