@@ -2,10 +2,23 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { deleteMemory, updateMemory } from "@/lib/memories.functions";
+import { deleteMemory, updateMemory, retryMemory } from "@/lib/memories.functions";
 import { friendlyDate, getMemory, getAssetSignedUrl } from "@/lib/memory-client";
 import { toast } from "sonner";
-import { ArrowLeft, Copy, Pencil, Trash2, Check, X, Loader2, AlertCircle } from "lucide-react";
+import {
+  ArrowLeft,
+  Copy,
+  Pencil,
+  Trash2,
+  Check,
+  X,
+  Loader2,
+  AlertCircle,
+  Clock,
+  CheckCircle2,
+  RotateCcw,
+  Sparkles,
+} from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/memory/$id")({
   head: () => ({
@@ -26,6 +39,7 @@ function MemoryDetail() {
   const queryClient = useQueryClient();
   const remove = useServerFn(deleteMemory);
   const save = useServerFn(updateMemory);
+  const retry = useServerFn(retryMemory);
 
   const {
     data: memory,
@@ -34,9 +48,14 @@ function MemoryDetail() {
   } = useQuery({
     queryKey: ["memory", id],
     queryFn: () => getMemory(id),
+    refetchInterval: (query) => {
+      const st = query.state.data?.status;
+      return st === "captured" || st === "processing" ? 2000 : false;
+    },
   });
 
   const primaryAsset = memory?.assets?.[0];
+  const ocrChunk = memory?.chunks?.find((c) => c.chunk_type === "ocr_text");
 
   const {
     data: signedUrl,
@@ -54,6 +73,7 @@ function MemoryDetail() {
   const [content, setContent] = useState("");
   const [isSavingEdit, setIsSavingEdit] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [isRetrying, setIsRetrying] = useState(false);
 
   useEffect(() => {
     if (!memory) return;
@@ -87,13 +107,33 @@ function MemoryDetail() {
   }
 
   async function copyContent() {
-    const textToCopy = [memory!.title, memory!.content].filter(Boolean).join("\n\n");
+    const parts = [
+      memory!.title,
+      memory!.content,
+      ocrChunk?.content ? `[Extracted Text]\n${ocrChunk.content}` : null,
+    ].filter(Boolean);
+    const textToCopy = parts.join("\n\n");
     if (!textToCopy) return;
     try {
       await navigator.clipboard.writeText(textToCopy);
       toast.success("Copied to clipboard.");
     } catch {
       toast.error("Couldn't copy to clipboard.");
+    }
+  }
+
+  async function handleRetry() {
+    setIsRetrying(true);
+    try {
+      await retry({ data: { id } });
+      await queryClient.invalidateQueries({ queryKey: ["memory", id] });
+      await queryClient.invalidateQueries({ queryKey: ["memories"] });
+      toast.success("Processing restarted.");
+    } catch (err) {
+      console.error("[obru] Retry failed:", err);
+      toast.error("Obru couldn't restart processing right now.");
+    } finally {
+      setIsRetrying(false);
     }
   }
 
@@ -224,14 +264,33 @@ function MemoryDetail() {
         ) : (
           <>
             <div>
-              <h1 className="text-2xl font-normal leading-snug">
-                {memory.title?.trim() || "Untitled memory"}
-              </h1>
-              {memory.status && memory.status !== "ready" && (
-                <span className="mt-2 inline-block rounded-full bg-accent px-2.5 py-0.5 text-xs text-accent-foreground capitalize">
-                  {memory.status}
-                </span>
-              )}
+              <div className="flex items-start justify-between gap-3">
+                <h1 className="text-2xl font-normal leading-snug">
+                  {memory.title?.trim() || "Untitled memory"}
+                </h1>
+              </div>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                {memory.status === "captured" && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-accent px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
+                    <Clock className="size-3" /> Queued
+                  </span>
+                )}
+                {memory.status === "processing" && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
+                    <Loader2 className="size-3 animate-spin" /> Processing…
+                  </span>
+                )}
+                {memory.status === "failed" && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-destructive/10 px-2.5 py-0.5 text-xs font-medium text-destructive">
+                    <AlertCircle className="size-3" /> Processing failed
+                  </span>
+                )}
+                {memory.status === "ready" && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                    <CheckCircle2 className="size-3" /> Ready
+                  </span>
+                )}
+              </div>
             </div>
 
             {/* Photo Attachment */}
@@ -258,11 +317,75 @@ function MemoryDetail() {
               </div>
             )}
 
+            {/* Processing Failed Notice & Retry */}
+            {memory.status === "failed" && (
+              <div className="surface rounded-2xl border border-destructive/20 bg-destructive/5 p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-start gap-2.5">
+                    <AlertCircle className="mt-0.5 size-4 shrink-0 text-destructive" />
+                    <div>
+                      <p className="text-sm font-medium text-destructive">Processing failed</p>
+                      <p className="mt-0.5 text-xs text-muted-foreground leading-relaxed">
+                        {memory.processing_error || "Text extraction could not be completed."}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleRetry}
+                    disabled={isRetrying}
+                    className="surface flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-accent active:scale-95 disabled:opacity-50"
+                  >
+                    <RotateCcw className={`size-3.5 ${isRetrying ? "animate-spin" : ""}`} />
+                    <span>{isRetrying ? "Retrying…" : "Retry"}</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Processing State Notice */}
+            {memory.status === "processing" && (
+              <div className="surface flex items-center gap-3 rounded-2xl border border-primary/20 bg-primary/5 p-4">
+                <Loader2 className="size-4 shrink-0 animate-spin text-primary" />
+                <div>
+                  <p className="text-sm font-medium text-foreground">Processing…</p>
+                  <p className="text-xs text-muted-foreground">Extracting text from image in background.</p>
+                </div>
+              </div>
+            )}
+
+            {/* Extracted Text (OCR) */}
+            {ocrChunk && ocrChunk.content && (
+              <section className="surface p-5">
+                <div className="mb-2.5 flex items-center justify-between">
+                  <h2 className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-muted-foreground">
+                    <Sparkles className="size-3.5 text-primary" />
+                    Extracted Text
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard.writeText(ocrChunk.content);
+                      toast.success("Extracted text copied to clipboard.");
+                    }}
+                    className="flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
+                    aria-label="Copy extracted text"
+                  >
+                    <Copy className="size-3" />
+                    <span>Copy</span>
+                  </button>
+                </div>
+                <div className="whitespace-pre-wrap font-sans text-sm leading-relaxed text-foreground">
+                  {ocrChunk.content}
+                </div>
+              </section>
+            )}
+
             {/* Stored Text Content */}
             {(memory.content || !primaryAsset) && (
               <section className="surface p-5">
                 <h2 className="mb-2 text-xs uppercase tracking-wider text-muted-foreground">
-                  Stored Content
+                  {primaryAsset ? "Notes" : "Stored Content"}
                 </h2>
                 <div className="whitespace-pre-wrap text-base leading-relaxed text-foreground">
                   {memory.content || (

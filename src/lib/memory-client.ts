@@ -11,6 +11,17 @@ export type MemoryAsset = {
   created_at: string;
 };
 
+export type MemoryChunk = {
+  id: string;
+  memory_id: string;
+  user_id: string;
+  chunk_index: number;
+  chunk_type: string;
+  content: string;
+  metadata: Record<string, unknown> | null;
+  created_at: string;
+};
+
 export type Memory = {
   id: string;
   user_id: string;
@@ -24,6 +35,7 @@ export type Memory = {
   updated_at: string;
   archived_at: string | null;
   assets?: MemoryAsset[];
+  chunks?: MemoryChunk[];
 };
 
 export const MEMORY_SELECT =
@@ -68,9 +80,20 @@ export async function getMemory(id: string): Promise<Memory | null> {
     console.error("[obru] getMemory assets failed:", assetError);
   }
 
+  const { data: chunks, error: chunkError } = await supabase
+    .from("memory_chunks")
+    .select("id, memory_id, user_id, chunk_index, chunk_type, content, metadata, created_at")
+    .eq("memory_id", id)
+    .order("chunk_index", { ascending: true });
+
+  if (chunkError) {
+    console.error("[obru] getMemory chunks failed:", chunkError);
+  }
+
   return {
     ...(memory as unknown as Memory),
     assets: (assets as MemoryAsset[]) ?? [],
+    chunks: (chunks as MemoryChunk[]) ?? [],
   };
 }
 
@@ -127,6 +150,9 @@ export type SaveMemoryWithAssetInput = {
     title: string | null;
     content: string | null;
   }>;
+  processMemoryFn?: (payload: {
+    data: { id: string };
+  }) => Promise<unknown>;
   title?: string | undefined;
   content?: string | undefined;
   imageFile?: File | null | undefined;
@@ -134,6 +160,7 @@ export type SaveMemoryWithAssetInput = {
 
 export async function saveMemoryWithAsset({
   createMemoryFn,
+  processMemoryFn,
   title,
   content,
   imageFile,
@@ -162,6 +189,11 @@ export async function saveMemoryWithAsset({
 
   // Text-only memory: done
   if (!imageFile) {
+    if (processMemoryFn) {
+      processMemoryFn({ data: { id: memoryId } }).catch((err) => {
+        console.error("[obru-pipeline] Async processing trigger error (text):", err);
+      });
+    }
     return { id: memoryId };
   }
 
@@ -233,6 +265,13 @@ export async function saveMemoryWithAsset({
     }
 
     throw new Error("Could not save image asset. The memory was not saved.");
+  }
+
+  // 5. Step 4: Trigger asynchronous processing seam (non-blocking)
+  if (processMemoryFn) {
+    processMemoryFn({ data: { id: memoryId } }).catch((err) => {
+      console.error("[obru-pipeline] Async processing trigger error (image):", err);
+    });
   }
 
   return { id: memoryId };

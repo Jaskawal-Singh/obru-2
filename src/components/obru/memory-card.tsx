@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { friendlyDate, type Memory } from "@/lib/memory-client";
-import { FileText, Loader2, AlertCircle, Image as ImageIcon } from "lucide-react";
+import { FileText, Loader2, AlertCircle, Image as ImageIcon, Clock } from "lucide-react";
 
 export function MemoryCard({ memory }: { memory: Memory }) {
   const hasImage =
@@ -16,13 +16,17 @@ export function MemoryCard({ memory }: { memory: Memory }) {
     memory.content?.trim() || memory.summary?.trim() || (hasImage ? "Photo captured" : "");
 
   const statusBadge =
-    memory.status === "processing" ? (
+    memory.status === "captured" ? (
       <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-        <Loader2 className="size-3 animate-spin text-primary" /> Processing…
+        <Clock className="size-3" /> Queued
+      </span>
+    ) : memory.status === "processing" ? (
+      <span className="inline-flex items-center gap-1 text-xs text-primary font-medium">
+        <Loader2 className="size-3 animate-spin" /> Processing…
       </span>
     ) : memory.status === "failed" ? (
-      <span className="inline-flex items-center gap-1 text-xs text-destructive">
-        <AlertCircle className="size-3" /> Failed
+      <span className="inline-flex items-center gap-1 text-xs text-destructive font-medium">
+        <AlertCircle className="size-3" /> Processing failed
       </span>
     ) : null;
 

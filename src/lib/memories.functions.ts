@@ -1,7 +1,11 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
-import { createMemoryRecord, understandAndSaveMemory, searchMemories } from "./memory.service";
+import {
+  createMemoryRecord,
+  processMemoryRecord,
+  searchMemories,
+} from "./memory.service";
 
 const createSchema = z.object({
   title: z.string().max(200).optional(),
@@ -20,7 +24,7 @@ export const processMemory = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => z.object({ id: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
-    return understandAndSaveMemory(context.supabase, context.userId, data.id);
+    return processMemoryRecord(context.supabase, context.userId, data.id);
   });
 
 export const searchMemoriesFn = createServerFn({ method: "POST" })
@@ -96,5 +100,5 @@ export const retryMemory = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => z.object({ id: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
-    return understandAndSaveMemory(context.supabase, context.userId, data.id);
+    return processMemoryRecord(context.supabase, context.userId, data.id, { isRetry: true });
   });

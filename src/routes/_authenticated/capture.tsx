@@ -2,7 +2,7 @@ import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useState, useRef, useEffect } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQueryClient } from "@tanstack/react-query";
-import { createMemory } from "@/lib/memories.functions";
+import { createMemory, processMemory } from "@/lib/memories.functions";
 import { saveMemoryWithAsset } from "@/lib/memory-client";
 import { toast } from "sonner";
 import { ArrowLeft, Loader2, Plus, Image as ImageIcon, X, RefreshCw } from "lucide-react";
@@ -31,6 +31,7 @@ function Capture() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const create = useServerFn(createMemory);
+  const process = useServerFn(processMemory);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -108,6 +109,7 @@ function Capture() {
     try {
       const result = await saveMemoryWithAsset({
         createMemoryFn: create,
+        processMemoryFn: process,
         title: title.trim() || undefined,
         content: trimmedContent || undefined,
         imageFile: selectedFile,
